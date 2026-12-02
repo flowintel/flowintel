@@ -348,11 +348,15 @@ export default {
     
 
     <!-- Modal -->
-    <div v-if="can_edit" class="modal fade" id="ModalEditTags" tabindex="-1" aria-labelledby="ModalEditTags" aria-hidden="true">
+    <div v-if="can_edit" class="modal fade fi-modal" id="ModalEditTags" tabindex="-1" aria-labelledby="ModalEditTags" aria-hidden="true">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="exampleModalLabel">Edit tags, taxonomies and galaxies</h1>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-tags"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="exampleModalLabel">Edit tags, taxonomies and galaxies</h1>
+                        <div class="fi-modal-sub">Taxonomies, galaxies and custom tags of this item</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -369,7 +373,7 @@ export default {
                     </edition_select>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
                     <button type="button" class="btn btn-primary" @click="change_tags()">Save changes</button>
                 </div>
             </div>

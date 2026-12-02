@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlparse
 from typing import List
 import uuid
 import datetime
@@ -1113,6 +1114,28 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         self.update_task_time_modification(task, current_user, f"External reference '{url}' deleted for '{task.title}'")
         return True
 
+    @staticmethod
+    def check_external_url(url):
+        """Return (clean_url, None) for an http(s) URL with a host, else (None, error message)."""
+        if not isinstance(url, str) or not url.strip():
+            return None, "The URL cannot be empty"
+        url = url.strip()
+        if any(c.isspace() for c in url):
+            return None, "A URL cannot contain spaces"
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            return None, "The URL is not valid"
+        if parsed.scheme.lower() not in ("http", "https"):
+            return None, "Only http:// and https:// URLs are allowed"
+        try:
+            host = parsed.hostname
+        except ValueError:
+            host = None
+        if not host or not ("." in host or host == "localhost" or ":" in host):
+            return None, "The URL is missing a valid host"
+        return url, None
+
     def create_external_reference(self, tid, url, current_user):
         external_ref = Task_External_Reference(
             url=url,
@@ -1288,6 +1311,21 @@ class TaskCore(CommonAbstract, FilteringAbstract):
             return True
         return False
     
+    def move_subtask_to(self, task, subtask, new_index, current_user=None):
+        """Put a subtask at a position (0-based) in the order of its task; the others shift. Renumbers 0..n-1."""
+        ordered = sorted(task.subtasks, key=lambda s: (s.task_order_id if s.task_order_id is not None else 0, s.id))
+        ordered.remove(subtask)
+        new_index = max(0, min(int(new_index), len(ordered)))
+        ordered.insert(new_index, subtask)
+        for i, s in enumerate(ordered):
+            s.task_order_id = i
+        db.session.commit()
+        if current_user:
+            self.update_task_time_modification(task, current_user, f"Subtask '{subtask.description}' moved to position {new_index + 1} for '{task.title}'")
+        else:
+            CommonModel.update_last_modif(task.case_id)
+        return [{"id": s.id, "task_order_id": s.task_order_id} for s in ordered]
+
     def change_order_subtask(self, task, subtask, up_down, current_user=None):
         """Change the order of tasks"""
         for subtask_in_task in task.subtasks:

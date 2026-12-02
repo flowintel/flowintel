@@ -1,3 +1,5 @@
+import { use_fold, fold_click } from '/static/js/components/fold.js'
+import empty_state from '/static/js/components/empty_state.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
@@ -6,6 +8,7 @@ const { ref } = Vue
 
 export default {
     delimiters: ['[[', ']]'],
+	components: { empty_state },
     props: {
         task: Object,
         cases_info: Object,
@@ -147,7 +150,9 @@ export default {
             await display_toast(res)
         }
 
+        const tools_fold_ref = use_fold('task.tools')
         return {
+            tools_fold: tools_fold_ref, fold_click,
             create_name,
             edit_names,
             url_tools,
@@ -161,9 +166,10 @@ export default {
     },
     template: `
     <div class="col">
-        <div class="task-section">
-            <div class="task-section-header">
+        <div :class="['task-section', { 'is-folded': tools_fold }]">
+            <div class="task-section-header fi-fold-head" @click="fold_click($event, 'task.tools')">
                 <i class="fa-solid fa-screwdriver-wrench fa-sm me-1"></i><span class="section-title">Urls/Tools</span>
+                <span class="ct-section-badge">[[ url_tools(task).length ]]</span>
                 <template v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
                     <div class="ms-auto">
                         <button class="btn btn-primary btn-sm" title="Add new url/tool" data-bs-toggle="modal" :data-bs-target="'#create_url_tool_'+task.id">
@@ -171,35 +177,39 @@ export default {
                         </button>
                     </div>
                 </template>
+                <button type="button" class="fi-fold-btn" @click="tools_fold = !tools_fold" :aria-expanded="!tools_fold" :title="tools_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
             </div>
-            <div class="task-section-body">
+            <div class="task-section-body" v-show="!tools_fold">
+                <empty_state v-if="!url_tools(task).length" compact icon="fa-solid fa-screwdriver-wrench" title="No urls or tools yet" hint="Keep the urls and tools used for this task here"></empty_state>
                 <template v-for="url_tool in url_tools(task)">
-                    <div>
-                        [[ url_tool_label(url_tool) || 'Untitled URL/Tool' ]]
-                        <template v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-                            <button @click="delete_url_tool(task, url_tool.id)" class="btn btn-danger btn-sm" style="float: right;">
-                                <i class="fa-solid fa-trash"></i>
-                            </button>
-                            <button class="btn btn-primary btn-sm" title="Edit Url/Tool" data-bs-toggle="modal" :data-bs-target="'#edit_url_tool_'+url_tool.id" style="float: right;">
-                                <i class="fa-solid fa-pen-to-square"></i>
-                            </button>
-                        </template>
+                    <div class="ct-row">
+                        <i class="fa-solid fa-screwdriver-wrench ct-row-icon"></i>
+                        <span class="ct-row-text">[[ url_tool_label(url_tool) || 'Untitled URL/Tool' ]]</span>
+                        <div v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin" class="ct-row-actions">
+                            <button class="ct-icon-btn" title="Edit Url/Tool" data-bs-toggle="modal" :data-bs-target="'#edit_url_tool_'+url_tool.id"><i class="fa-solid fa-pen-to-square"></i></button>
+                            <button class="ct-icon-btn ct-icon-btn--danger" title="Delete Url/Tool" @click="delete_url_tool(task, url_tool.id)"><i class="fa-solid fa-trash"></i></button>
+                        </div>
                     </div>
-                    <hr>
                     <!-- Modal edit url/tool -->
-                    <div class="modal fade" :id="'edit_url_tool_'+url_tool.id" tabindex="-1" aria-labelledby="edit_url_tool_modal" aria-hidden="true">
+                    <div class="modal fade fi-modal" :id="'edit_url_tool_'+url_tool.id" tabindex="-1" aria-labelledby="edit_url_tool_modal" aria-hidden="true">
                         <div class="modal-dialog modal-lg">
                             <div class="modal-content">
                                 <div class="modal-header">
-                                    <h1 class="modal-title fs-5" id="edit_url_tool_modal">Edit Url/Tool</h1>
+                                    <span class="fi-modal-icon"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+                                    <div class="fi-modal-heading">
+                                        <h1 class="modal-title" id="edit_url_tool_modal">Edit Url/Tool</h1>
+                                        <div class="fi-modal-sub">Rename this url or tool</div>
+                                    </div>
                                     <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                                 </div>
                                 <div class="modal-body">
-                                    <textarea class="form-control" :value="edit_url_tool_name(url_tool)" @input="edit_names[url_tool.id] = $event.target.value" :id="'edit-url_tool-'+url_tool.id"/>
-                                    <div :id="'edit-url_tool-error-'+url_tool.id"></div>
+                                    <label class="fi-label" :for="'edit-url_tool-'+url_tool.id">Url or tool</label>
+                                    <textarea class="form-control" rows="2" :value="edit_url_tool_name(url_tool)" @input="edit_names[url_tool.id] = $event.target.value" :id="'edit-url_tool-'+url_tool.id"/>
+                                    <div class="text-danger small mt-1" :id="'edit-url_tool-error-'+url_tool.id"></div>
                                 </div>
                                 <div class="modal-footer">
-                                    <button @click="edit_url_tool(task, url_tool.id)" :disabled="is_blank(edit_url_tool_name(url_tool))" class="btn btn-primary">Submit</button>
+                                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button @click="edit_url_tool(task, url_tool.id)" :disabled="is_blank(edit_url_tool_name(url_tool))" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
                                 </div>
                             </div>
                         </div>
@@ -210,22 +220,25 @@ export default {
     </div>
 
     <!-- Modal create Url/Tool -->
-    <div class="modal fade" :id="'create_url_tool_'+task.id" tabindex="-1" aria-labelledby="create_url_tool_modal" aria-hidden="true">
+    <div class="modal fade fi-modal" :id="'create_url_tool_'+task.id" tabindex="-1" aria-labelledby="create_url_tool_modal" aria-hidden="true">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="create_url_tool_modal">Create Url/Tool</h1>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-screwdriver-wrench"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="create_url_tool_modal">Create Url/Tool</h1>
+                        <div class="fi-modal-sub">A url or a tool used for this task</div>
+                    </div>
                     <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-					<div class="form-floating">
-						<textarea class="form-control" v-model="create_name" :id="'textarea-url_tool-'+task.id"/>
-						<label>New Url/Tool</label>
-						<div :id="'textarea-url_tool-error-'+task.id"></div>
-					</div>
+					<label class="fi-label" :for="'textarea-url_tool-'+task.id">Url or tool</label>
+					<textarea class="form-control" rows="2" v-model="create_name" :id="'textarea-url_tool-'+task.id" placeholder="e.g. CyberChef, https://urlscan.io, Velociraptor…"/>
+					<div class="text-danger small mt-1" :id="'textarea-url_tool-error-'+task.id"></div>
                 </div>
                 <div class="modal-footer">
-                    <button @click="create_url_tool(task)" :disabled="is_blank(create_name)" class="btn btn-primary">Submit</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button @click="create_url_tool(task)" :disabled="is_blank(create_name)" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Add</button>
                 </div>
             </div>
         </div>

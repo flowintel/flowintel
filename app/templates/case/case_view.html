@@ -9,6 +9,9 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/pagination.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/connectors.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/completion_details.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_picker.css') }}">
 <script src="{{ url_for('static',filename='js/vendor/codemirror.js') }}"></script>
 <script src="{{ url_for('static',filename='js/note_variable_completions.js') }}"></script>
@@ -363,25 +366,25 @@
     <hr class="fading-line-2">
 
     <!-- Modal add new link -->
-    <div class="modal fade" id="add_new_link" tabindex="-1" aria-labelledby="add_new_link_modal" aria-hidden="true">
+    <div class="modal fade fi-modal" id="add_new_link" tabindex="-1" aria-labelledby="add_new_link_modal" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-centered">
             <div class="modal-content morg-modal klink-modal">
                 <div class="modal-header">
-                    <span class="morg-modal-icon"><i class="fa-solid fa-link"></i></span>
-                    <div>
-                        <h1 class="modal-title fs-5" id="add_new_link_modal">Link cases</h1>
-                        <div class="morg-modal-sub">Linked cases show on the home of both cases.</div>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-link"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="add_new_link_modal">Link cases</h1>
+                        <div class="fi-modal-sub">Linked cases show on the home of both cases.</div>
                     </div>
                     <button class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close" title="Close"></button>
                 </div>
                 <div class="modal-body" v-if="cases_info">
-                    <label class="klink-label">Cases to link</label>
+                    <label class="fi-label">Cases to link</label>
                     <case_picker v-if="link_modal_open" v-model="link_picked" :case-id="cases_info.case.id"
                                  :statuses="status_info ? status_info.status : []"></case_picker>
                     <p class="klink-help">Search by number (<code>#12</code>), title, ticket id or UUID. With nothing typed, cases sharing tags with this one come first.</p>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                     <button type="button" class="btn btn-primary" :disabled="!link_picked.length || link_saving" @click="submit_add_new_link()">
                         <span v-if="link_saving" class="spinner-border spinner-border-sm me-1"></span><i v-else class="fa-solid fa-plus me-1"></i>
                         Link [[ link_picked.length || '' ]] case[[ link_picked.length === 1 ? '' : 's' ]]
@@ -392,11 +395,15 @@
     </div>
 
     <!-- Modal: Manage Tabs -->
-    <div class="modal fade" id="manageTabsModal" tabindex="-1" aria-labelledby="manageTabsModalLabel" aria-hidden="true">
+    <div class="modal fade fi-modal" id="manageTabsModal" tabindex="-1" aria-labelledby="manageTabsModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-lg modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="manageTabsModalLabel"><i class="fa-solid fa-table-columns me-2"></i>Manage Tabs</h5>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-table-columns"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="manageTabsModalLabel">Manage tabs</h1>
+                        <div class="fi-modal-sub">Show, hide and add the tabs of this case</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
@@ -520,14 +527,15 @@
     </div>
 
     <!-- Modal: Remove Module Confirmation -->
-    <div class="modal fade" id="removeModuleModal" tabindex="-1" aria-labelledby="removeModuleModalLabel" aria-hidden="true">
+    <div class="modal fade fi-modal" id="removeModuleModal" tabindex="-1" aria-labelledby="removeModuleModalLabel" aria-hidden="true">
         <div class="modal-dialog modal-sm">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title text-danger" id="removeModuleModalLabel">
-                        <i class="fa-solid fa-triangle-exclamation me-2"></i>
-                        Remove Module
-                    </h5>
+                    <span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-triangle-exclamation"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="removeModuleModalLabel">Remove module</h1>
+                        <div class="fi-modal-sub">The module tab is removed from this case</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body" v-if="module_remove_confirm">
@@ -549,13 +557,15 @@
     </div>
 
     <!-- Modal: Add Connector for new module tab -->
-    <div class="modal fade" id="addModuleConnectorModal" tabindex="-1" aria-labelledby="addModuleConnectorModalLabel" aria-hidden="true">
+    <div class="modal fade fi-modal" id="addModuleConnectorModal" tabindex="-1" aria-labelledby="addModuleConnectorModalLabel" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title" id="addModuleConnectorModalLabel">
-                        <i class="fa-solid fa-plug me-2"></i>Link a connector for <strong>[[ pending_connector_type ]]</strong>
-                    </h5>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-plug"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="addModuleConnectorModalLabel">Link a connector for <strong>[[ pending_connector_type ]]</strong></h1>
+                        <div class="fi-modal-sub">The module needs a connector instance to work</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body" v-if="pending_connector_type">
@@ -946,101 +956,110 @@
 <!-- Tasks -->
 <!-- ----- -->
 
-<div class="case-core-style" id="task-collapse" style="min-height: 60vh;">
-    <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse" 
-            data-bs-target="#collapseTasks" aria-expanded="true" aria-controls="collapseTasks"
-            style="float: right;">
-        <i class="fa-solid fa-chevron-up fa-sm"></i>
-    </button>
-
-    <div class="row align-items-center">
-        <div class="col-auto d-flex align-items-center">
+<div class="case-core-style ct-section" id="task-collapse" style="min-height: 60vh;" :style="task_col_style">
+    <div class="ct-section-head">
+        <div class="ct-section-title">
             <h5 class="mb-0"><i class="fa-solid fa-list-check me-2"></i>Tasks</h5>
+            <span v-cloak class="ct-section-count" title="Open / finished tasks">[[ open_closed.open || 0 ]] open · [[ open_closed.closed || 0 ]] finished</span>
+        </div>
+        <div class="ct-section-actions">
             {% if not current_user.read_only() and present_in_case or current_user.is_admin() %}
-                <a href="/case/{{case.id}}/create_task" class="btn btn-primary btn-sm ms-3" title="Add new task">
-                    <i class="fa-solid fa-plus fa-sm"></i>
+            <div class="ct-create btn-group" role="group" aria-label="Add tasks">
+                <a href="/case/{{case.id}}/create_task" class="btn btn-primary btn-sm" title="Add new task">
+                    <i class="fa-solid fa-plus fa-sm me-1"></i> New task
                 </a>
-                <a href="/case/{{case.id}}/bulk_create_tasks" class="btn btn-outline-primary btn-sm ms-2" title="Bulk create tasks from text or file">
+                <a href="/case/{{case.id}}/bulk_create_tasks" class="btn btn-outline-primary btn-sm" title="Bulk create tasks from text or file">
                     <i class="fa-solid fa-layer-group fa-sm me-1"></i> Bulk create
                 </a>
+            </div>
             {%endif%}
+        <button class="ct-icon-btn" type="button" data-bs-toggle="collapse"
+                data-bs-target="#collapseTasks" aria-expanded="true" aria-controls="collapseTasks" title="Show / hide the tasks">
+            <i class="fa-solid fa-chevron-up fa-sm"></i>
+        </button>
         </div>
-        
-        <div class="col-auto" v-cloak>
-            <button v-if="is_open_cases" class="btn btn-outline-danger btn-sm" @click="change_status_sort(false)" title="See finished tasks">
-                <i class="fa-solid fa-folder-closed fa-sm me-1"></i> Finished tasks <span class="badge text-bg-danger">[[open_closed.closed]]</span>
-            </button>
-            <button v-else class="btn btn-outline-success btn-sm" @click="change_status_sort(true)" title="See open tasks">
-                <i class="fa-solid fa-folder-open fa-sm me-1"></i> Open tasks <span class="badge text-bg-success">[[open_closed.open]]</span>
-            </button>
-        </div>
-
-        <!-- Search bar -->
-        <div class="col input-group w-auto">
-            <button type="button" class="btn btn-sm" :class="has_active_filters ? 'btn-filter-active' : 'btn-outline-primary'" data-bs-toggle="modal" data-bs-target="#modalFilter" :title="has_active_filters ? 'Filter applied - click to edit' : 'Filter tasks'">
-                <i class="fa-solid fa-filter fa-sm"></i>
-            </button>
-            <input autocomplete="off" @input="onInput" type="search" class="form-control form-control-sm rounded" placeholder='Search task by title' />
-        </div>
-        <!-- Search bar -->
     </div>
 
-    <div class="modal fade" id="modalFilter" tabindex="-1" aria-labelledby="modalFilterLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl">
+    <!-- One bar: which tasks, find them, add some -->
+    <div class="ct-toolbar" v-cloak>
+        <div class="cl-view ct-state" role="group" aria-label="Open or finished tasks">
+            <button type="button" :class="{ 'is-active': is_open_cases }" @click="!is_open_cases && change_status_sort(true)" title="See open tasks">
+                <i class="fa-solid fa-folder-open fa-sm"></i> Open <span class="ct-pill">[[open_closed.open]]</span>
+            </button>
+            <button type="button" :class="{ 'is-active': !is_open_cases }" @click="is_open_cases && change_status_sort(false)" title="See finished tasks">
+                <i class="fa-solid fa-folder-closed fa-sm"></i> Finished <span class="ct-pill">[[open_closed.closed]]</span>
+            </button>
+        </div>
+
+        <div class="ct-search">
+            <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
+            <input autocomplete="off" @input="onInput" type="search" class="form-control form-control-sm" placeholder='Search task by title' />
+            <button type="button" class="btn btn-sm" :class="has_active_filters ? 'btn-filter-active' : 'btn-outline-primary'" data-bs-toggle="modal" data-bs-target="#modalFilter" :title="has_active_filters ? 'Filter applied - click to edit' : 'Filter tasks'">
+                <i class="fa-solid fa-filter fa-sm me-1"></i> Filter
+            </button>
+        </div>
+
+        <div class="cl-view ct-view-switch" role="group" aria-label="Display">
+            <button type="button" :class="{ 'is-active': task_view === 'cards' }" @click="set_task_view('cards')" title="Show the tasks as cards"><i class="fa-solid fa-grip"></i> Cards</button>
+            <button type="button" :class="{ 'is-active': task_view === 'table' }" @click="set_task_view('table')" title="Show the tasks as a table"><i class="fa-solid fa-table-list"></i> Table</button>
+        </div>
+
+    </div>
+
+    <div class="modal fade fi-modal" id="modalFilter" tabindex="-1" aria-labelledby="modalFilterLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="modalFilterLabel">Tasks filter</h1>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-filter"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title fs-5" id="modalFilterLabel">Tasks filter</h1>
+                        <div class="fi-modal-sub">Sort the tasks and keep only the ones with some tags</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="d-flex w-100 justify-content-between">
-                        <div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherTitle" @click="sort_by_filter('title')">
-                                <label class="form-check-label" for="radioOtherTitle">Title</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherCreation" @click="sort_by_filter('creation_date')">
-                                <label class="form-check-label" for="radioOtherCreation">Creation</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOrderAsc" @click="sort_by_filter('last_modif')">
-                                <label class="form-check-label" for="radioOrderAsc">Last modif</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherDeadLine" @click="sort_by_filter('deadline')">
-                                <label class="form-check-label" for="radioOtherDeadLine">Deadline</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherStatus" @click="sort_by_filter('status_id')">
-                                <label class="form-check-label" for="radioOtherStatus">Status</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherAssign" @click="sort_by_filter('assigned_tasks')">
-                                <label class="form-check-label" for="radioOtherAssign">Assigned tasks</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherCurrentAssign" @click="sort_by_filter('my_assignment')">
-                                <label class="form-check-label" for="radioOtherCurrentAssign">My assignment</label>
-                            </div>
-                            <div class="form-check">
-                                <input class="form-check-input" type="radio" name="radioOther" id="radioOtherCaseOrder" @click="sort_by_filter('case_order_id')" checked>
-                                <label class="form-check-label" for="radioOtherCaseOrder">Case order</label>
-                            </div>
+                    <div class="ct-filter-head">
+                        <span class="ct-tab-sub"><i class="fa-solid fa-arrow-down-wide-short"></i>Sort by</span>
+                        <!-- order: normal / reversed (asc_desc) -->
+                        <div class="cl-view ms-auto" role="group" aria-label="Order">
+                            <button type="button" :class="{ 'is-active': !asc_desc }" @click="asc_desc && change_switch_check(true)" title="Normal order">
+                                <i class="fa-solid fa-arrow-down-short-wide"></i> Normal
+                            </button>
+                            <button type="button" :class="{ 'is-active': asc_desc }" @click="!asc_desc && change_switch_check(true)" title="Reversed order">
+                                <i class="fa-solid fa-arrow-up-wide-short"></i> Reversed
+                            </button>
                         </div>
-
-                        <div>
-                            Change order
-                            <div class="form-check form-switch" style="margin-left: 35%;">
-                                <input class="form-check-input" type="checkbox" role="switch" id="flexSwitchCheckDefault" @click="change_switch_check(true)" :checked="asc_desc">
-                            </div>
-                        </div>
+                        <input class="visually-hidden" type="checkbox" role="switch" id="flexSwitchCheckDefault" @click="change_switch_check(true)" :checked="asc_desc" tabindex="-1" aria-hidden="true">
                     </div>
-                    <hr>
-                    <tag_filter scope="task" :case-id="cases_info?.case?.id" @change="on_tag_filter_change"></tag_filter>
+                    <div class="ct-sort-grid">
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherTitle" value="title" @click="sort_by_filter('title')">
+                        <label class="ct-sort-card" for="radioOtherTitle"><i class="fa-solid fa-font"></i><span><strong>Title</strong><small>A → Z by name</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherCreation" value="creation_date" @click="sort_by_filter('creation_date')">
+                        <label class="ct-sort-card" for="radioOtherCreation"><i class="fa-solid fa-calendar-plus"></i><span><strong>Creation</strong><small>When it was created</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOrderAsc" value="last_modif" @click="sort_by_filter('last_modif')">
+                        <label class="ct-sort-card" for="radioOrderAsc"><i class="fa-solid fa-clock-rotate-left"></i><span><strong>Last modif</strong><small>Most recently changed</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherDeadLine" value="deadline" @click="sort_by_filter('deadline')">
+                        <label class="ct-sort-card" for="radioOtherDeadLine"><i class="fa-solid fa-hourglass-half"></i><span><strong>Deadline</strong><small>Closest due date</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherStatus" value="status_id" @click="sort_by_filter('status_id')">
+                        <label class="ct-sort-card" for="radioOtherStatus"><i class="fa-solid fa-signal"></i><span><strong>Status</strong><small>Grouped by status</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherAssign" value="assigned_tasks" @click="sort_by_filter('assigned_tasks')">
+                        <label class="ct-sort-card" for="radioOtherAssign"><i class="fa-solid fa-users"></i><span><strong>Assigned tasks</strong><small>Tasks with someone on them</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherCurrentAssign" value="my_assignment" @click="sort_by_filter('my_assignment')">
+                        <label class="ct-sort-card" for="radioOtherCurrentAssign"><i class="fa-solid fa-user-check"></i><span><strong>My assignment</strong><small>Tasks assigned to me</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="radioOther" id="radioOtherCaseOrder" value="case_order_id" @click="sort_by_filter('case_order_id')" checked>
+                        <label class="ct-sort-card" for="radioOtherCaseOrder"><i class="fa-solid fa-list-ol"></i><span><strong>Case order</strong><small>The order of the case (drag & drop)</small></span></label>
+                    </div>
+
+                    <div class="ct-filter-head mt-4">
+                        <span class="ct-tab-sub"><i class="fa-solid fa-tags"></i>Tags</span>
+                    </div>
+                    <div class="ct-filter-tags">
+                        <tag_filter scope="task" :case-id="cases_info?.case?.id" @change="on_tag_filter_change"></tag_filter>
+                    </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <span v-if="has_active_filters" class="me-auto small text-body-secondary"><i class="fa-solid fa-circle-check text-success me-1"></i>Filter applied</span>
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
                 </div>
             </div>
         </div>
@@ -1048,26 +1067,35 @@
 
     <div class="collapse show" id="collapseTasks">
         <template v-if="cases_info && cases_info.tasks && status_info" >
-            <ul class="nav nav-tabs" style="margin-bottom: 10px;">
+            <ul class="nav nav-tabs ct-tabs ct-list-tabs">
                 <li class="nav-item">
-                    <button class="nav-link active" id="tab-tasks" @click="active_task_tab('main')" style="min-width: 100px;">
-                        <i class="fa-solid fa-house"></i>
+                    <button class="nav-link active" id="tab-tasks" @click="active_task_tab('main')">
+                        <i class="fa-solid fa-list fa-sm me-1"></i><span class="section-title">Tasks</span>
                     </button>
                 </li>
                 <li class="nav-item">
-                    <button class="nav-link" id="tab-tasks-notes" @click="active_task_tab('tasks-notes')">Notes</button>
+                    <button class="nav-link" id="tab-tasks-notes" @click="active_task_tab('tasks-notes')">
+                        <i class="fa-solid fa-note-sticky fa-sm me-1"></i><span class="section-title">Notes</span>
+                    </button>
                 </li>
-                <!-- <li class="nav-item">
-                    <button class="nav-link" id="tab-all" @click="active_tab('all')">Stats</button>
-                </li> -->
             </ul>
 
-            <hr class="fading-line-2 mb-4">
-
             <template v-if="tasks_tab == 'main'">
-                <div id="list-container" ref="task_list">
+                <div v-if="task_view === 'table' && cases_info.tasks.length" class="ct-thead">
+                    <span></span>
+                    <span>#</span>
+                    <span>Task</span>
+                    <span>Status<span class="ct-col-resize" @mousedown.prevent="start_col_resize('status', $event)" @dblclick="reset_col_width('status')" title="Drag to resize · double-click to reset"></span></span>
+                    <span class="ct-hide-md">Tags<span class="ct-col-resize" @mousedown.prevent="start_col_resize('tags', $event)" @dblclick="reset_col_width('tags')" title="Drag to resize · double-click to reset"></span></span>
+                    <span>Assignees<span class="ct-col-resize" @mousedown.prevent="start_col_resize('users', $event)" @dblclick="reset_col_width('users')" title="Drag to resize · double-click to reset"></span></span>
+                    <span>Deadline<span class="ct-col-resize" @mousedown.prevent="start_col_resize('deadline', $event)" @dblclick="reset_col_width('deadline')" title="Drag to resize · double-click to reset"></span></span>
+                    <span class="ct-hide-md">Content<span class="ct-col-resize" @mousedown.prevent="start_col_resize('content', $event)" @dblclick="reset_col_width('content')" title="Drag to resize · double-click to reset"></span></span>
+                    <span class="ct-hide-md">Modified<span class="ct-col-resize" @mousedown.prevent="start_col_resize('modified', $event)" @dblclick="reset_col_width('modified')" title="Drag to resize · double-click to reset"></span></span>
+                    <span class="text-end">Actions</span>
+                </div>
+                <div id="list-container" ref="task_list" :class="{ 'ct-table-mode': task_view === 'table' }">
                     <template v-for="task, key in visible_tasks" :key="task.id">
-                        <div :id="`task-${task.id}`" :data-task-id="task.id" class="list-group" style="margin-bottom: 40px;">
+                        <div :id="`task-${task.id}`" :data-task-id="task.id" class="ct-item">
                             <case_tasks :cases_info="cases_info" 
                                         :users_in_case="users_in_case" 
                                         :status_info="status_info" 
@@ -1075,37 +1103,38 @@
                                         :key_loop="task_offset + key"
                                         :open_closed="open_closed"
                                         :can_drag_reorder="can_drag_reorder || dragging_task?.task.id === task.id"
-                                        :task_modules="task_modules">
+                                        :task_modules="task_modules"
+                                        :view="task_view">
                             </case_tasks>
                         </div>
                     </template>
-                    <div v-if="cases_info.tasks.length === 0" class="text-center text-muted py-4">
-                        <template v-if="(open_closed.open || 0) + (open_closed.closed || 0) === 0">
-                            <i class="fa-solid fa-list-check fa-sm me-1"></i>No task yet
+                    <template v-if="cases_info.tasks.length === 0">
+                        <empty_state v-if="(open_closed.open || 0) + (open_closed.closed || 0) === 0" icon="fa-solid fa-list-check" title="No task yet"
+                                     hint="Tasks split the case into steps that can be assigned and followed">
                             {% if not current_user.read_only() and present_in_case or current_user.is_admin() %}
-                            - add one using the <a href="/case/{{case.id}}/create_task"><i class="fa-solid fa-plus"></i></a> button
+                            <a href="/case/{{case.id}}/create_task" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus fa-sm me-1"></i> New task</a>
+                            <a href="/case/{{case.id}}/bulk_create_tasks" class="btn btn-outline-primary btn-sm ms-1"><i class="fa-solid fa-layer-group fa-sm me-1"></i> Bulk create</a>
                             {% endif %}
-                        </template>
-                        <template v-else>
-                            <i class="fa-solid fa-filter fa-sm me-1"></i>No tasks matching your filter
-                        </template>
-                    </div>
+                        </empty_state>
+                        <empty_state v-else-if="is_open_cases && !open_closed.open" icon="fa-solid fa-folder-open" title="No open tasks" hint="Every task of this case is finished"></empty_state>
+                        <empty_state v-else-if="!is_open_cases && !open_closed.closed" icon="fa-solid fa-folder-closed" title="No finished tasks yet" hint="Completed tasks will show up here"></empty_state>
+                        <empty_state v-else icon="fa-solid fa-filter" title="No tasks matching your filter" hint="Change the search or the filter"></empty_state>
+                    </template>
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="total_pages > 1" ref="task_pager" class="mt-3 d-flex justify-content-center align-items-center gap-2"
+                <div v-if="total_pages > 1 || cases_info.tasks.length" ref="task_pager" class="ct-footer"
                      :class="{ 'sticky-bottom bg-body py-2': dragging_task }">
-                    <span v-if="dragging_task" class="small">Hold over a page, then drop the task into position</span>
-                    <app-pagination scroll="#task-collapse" :current-page="current_page" :nb-pages="total_pages"
+                    <span class="ct-footer-count">[[ total_tasks ]] task<span v-if="total_tasks !== 1">s</span></span>
+                    <app-pagination v-if="total_pages > 1" scroll="#task-collapse" :current-page="current_page" :nb-pages="total_pages"
                                     aria-label="Task pagination" @page="go_to_page"></app-pagination>
-                    <span class="ms-3 text-muted align-self-center" style="font-size: 0.82rem;">
-                        [[ total_tasks ]] task<span v-if="total_tasks !== 1">s</span>
-                    </span>
+                    <span v-if="dragging_task" class="ct-footer-hint"><i class="fa-solid fa-hand-pointer me-1"></i>Hold over a page, then drop the task into position</span>
                 </div>
             </template>
             <template v-else-if="tasks_tab == 'tasks-notes'">
+                <empty_state v-if="!all_notes || !all_notes.length" icon="fa-solid fa-note-sticky" title="No task notes yet" hint="Notes written in the tasks are gathered here"></empty_state>
                 <template v-for="(notes, idx) in all_notes">
-                    <smart_render class="all-tasks-notes" :code="resolved_all_notes[idx] || notes.text || notes" language="markdown" :simple="true"></smart_render>
+                    <long_text class="all-tasks-notes" :max="360"><smart_render :code="resolved_all_notes[idx] || notes.text || notes" language="markdown" :simple="true"></smart_render></long_text>
                 </template>
             </template>
             
@@ -1128,7 +1157,7 @@
 
     {% if not current_user.read_only() and present_in_case or current_user.is_admin() %}
     <span id="createTask" title="Create a new task">
-        <a href="/case/{{case.id}}/create_task" class="btn btn-outline-primary" style="border-radius: 50px;">
+        <a href="/case/{{case.id}}/create_task" class="btn btn-primary ct-fab">
             <i class="fa-solid fa-plus"></i>
         </a>
     </span>
@@ -1144,6 +1173,8 @@
         import Pagination from '/static/js/components/pagination.js'
         const { createApp, ref, computed, nextTick, onMounted, watch, markRaw } = Vue
         import case_tasks from '/static/js/case/case_tasks.js'
+        import empty_state from '/static/js/components/empty_state.js'
+        import long_text from '/static/js/components/long_text.js'
         import hedgedoc_template from '/static/js/case/hedgedoc_template.js'
         import action_buttons from '/static/js/case/action_buttons.js'
         import tags_edition from '/static/js/case/tags_edition.js'
@@ -1178,6 +1209,8 @@
                 case_links,
                 'app-pagination': Pagination,
                 case_tasks,
+                empty_state,
+                long_text,
                 hedgedoc_template,
                 action_buttons,
                 tags_edition,
@@ -1228,6 +1261,33 @@
                 const timeline_view_mode = ref('')
                 const subtab_misp = ref('objects')
                 const tasks_tab = ref('main')
+                // Cards / Table display of the tasks, remembered per browser
+                // the URL (?task_view=table) wins over the choice saved in the browser
+                const task_view = ref((() => {
+                    const from_url = url_get('task_view')
+                    if (from_url === 'cards' || from_url === 'table') return from_url
+                    try { return localStorage.getItem('fi-case-task-view') || 'cards' } catch (e) { return 'cards' }
+                })())
+                function set_task_view(v) {
+                    task_view.value = v
+                    try { localStorage.setItem('fi-case-task-view', v) } catch (e) {}
+                    url_set('task_view', v, 'cards')       // "cards" is the default: not written in the URL
+                }
+                url_set('task_view', task_view.value, 'cards')   // the URL always tells the mode shown (a copied link opens the same way)
+                // Table mode: column widths (px), resizable from the header, remembered per browser
+                const TASK_COL_DEFAULTS = { status: 175, tags: 280, users: 200, deadline: 155, content: 215, modified: 140 }
+                const task_cols = ref((() => { try { return { ...TASK_COL_DEFAULTS, ...JSON.parse(localStorage.getItem('fi-case-task-cols') || '{}') } } catch (e) { return { ...TASK_COL_DEFAULTS } } })())
+                const task_col_style = computed(() => Object.fromEntries(Object.entries(task_cols.value).map(([k, v]) => ['--ct-w-' + k, v + 'px'])))
+                function save_task_cols() { try { localStorage.setItem('fi-case-task-cols', JSON.stringify(task_cols.value)) } catch (e) {} }
+                function start_col_resize(key, e) {
+                    const start_x = e.clientX, start_w = task_cols.value[key]
+                    document.body.classList.add('ct-col-resizing')
+                    const move = (ev) => { task_cols.value = { ...task_cols.value, [key]: Math.max(60, Math.min(600, start_w + ev.clientX - start_x)) } }
+                    const up = () => { document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up); document.body.classList.remove('ct-col-resizing'); save_task_cols() }
+                    document.addEventListener('mousemove', move)
+                    document.addEventListener('mouseup', up)
+                }
+                function reset_col_width(key) { task_cols.value = { ...task_cols.value, [key]: TASK_COL_DEFAULTS[key] }; save_task_cols() }
 
                 // Populated by <tag_filter>'s @change — see on_tag_filter_change.
                 const tag_filter_state = ref({ tags: [], taxonomies: [], clusters: [], galaxies: [], custom_tags: [], or_and_taxo: false, or_and_galaxies: false })
@@ -2420,13 +2480,17 @@ async function autosave_case_note(){
                     const collapseEl = document.getElementById('collapseTasks');
                     const parentEl = document.getElementById('task-collapse');
 
-                    collapseEl.addEventListener('shown.bs.collapse', function () {
-                        parentEl.style.minHeight = '60vh'; // light blue
-                    });
-
-                    collapseEl.addEventListener('hidden.bs.collapse', function () {
-                        parentEl.style.minHeight = '0'; // reset
-                    });
+                    // Folding Tasks folds the whole card: no minimum height, no toolbar / filter / view switch
+                    function sync_tasks_fold(folded) {
+                        parentEl.classList.toggle('is-folded', folded)
+                        parentEl.style.minHeight = folded ? '0' : '60vh'
+                    }
+                    collapseEl.addEventListener('show.bs.collapse', (e) => { if (e.target === collapseEl) sync_tasks_fold(false) })
+                    collapseEl.addEventListener('hide.bs.collapse', (e) => { if (e.target === collapseEl) sync_tasks_fold(true) })
+                    sync_tasks_fold(!collapseEl.classList.contains('show'))
+                    // the URL state can fold it without Bootstrap events: follow the class
+                    new MutationObserver(() => sync_tasks_fold(!collapseEl.classList.contains('show') && !collapseEl.classList.contains('collapsing')))
+                        .observe(collapseEl, { attributes: true, attributeFilter: ['class'] })
 
                     // "See in the calendar" of a task: the Calendar panel opens the task when it
                     // mounts (or right away if it is already open)
@@ -2684,6 +2748,7 @@ async function autosave_case_note(){
                     timeline_view_mode,
                     subtab_misp,
                     tasks_tab,
+                    task_view, set_task_view, task_col_style, start_col_resize, reset_col_width,
                     is_exporting,
                     nb_misp_objects,
                     nb_misp_attrs,

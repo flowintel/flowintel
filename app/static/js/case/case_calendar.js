@@ -525,11 +525,11 @@ export default {
         </div>
 
         <!-- Detail modal, same look as the Calendar page -->
-        <div class="modal fade" ref="modal_el" tabindex="-1" aria-hidden="true">
+        <div class="modal fade fi-modal" ref="modal_el" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog modal-lg modal-dialog-centered">
                 <div class="modal-content ccal-modal" v-if="opened" :style="{ '--ccal-c': kind_info(opened.kind).color }">
                     <div class="modal-header ccal-modal-header">
-                        <span class="ccal-modal-icon"><i :class="kind_info(opened.kind).icon"></i></span>
+                        <span class="ccal-modal-icon fi-modal-icon"><i :class="kind_info(opened.kind).icon"></i></span>
                         <div class="ccal-modal-titles">
                             <div class="ccal-modal-kind">[[ item_label(opened) ]]</div>
                             <h5 class="modal-title">[[ opened.title ]]</h5>
@@ -566,7 +566,7 @@ export default {
                         </div>
                     </div>
                     <div class="modal-footer ccal-modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
                         <button v-if="!leads_to_case(opened.target)" type="button" class="btn btn-primary" @click="go_to(opened)">
                             <i class="fa-solid fa-arrow-right me-1"></i>[[ target_label(opened.target) ]]
                         </button>
