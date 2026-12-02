@@ -961,10 +961,8 @@
         <div class="ct-section-title">
             <h5 class="mb-0"><i class="fa-solid fa-list-check me-2"></i>Tasks</h5>
             <span v-cloak class="ct-section-count" title="Open / finished tasks">[[ open_closed.open || 0 ]] open · [[ open_closed.closed || 0 ]] finished</span>
-        </div>
-        <div class="ct-section-actions">
             {% if not current_user.read_only() and present_in_case or current_user.is_admin() %}
-            <div class="ct-create btn-group" role="group" aria-label="Add tasks">
+            <div class="ct-create ct-create--head btn-group" role="group" aria-label="Add tasks">
                 <a href="/case/{{case.id}}/create_task" class="btn btn-primary btn-sm" title="Add new task">
                     <i class="fa-solid fa-plus fa-sm me-1"></i> New task
                 </a>
@@ -973,6 +971,8 @@
                 </a>
             </div>
             {%endif%}
+        </div>
+        <div class="ct-section-actions">
         <button class="ct-icon-btn" type="button" data-bs-toggle="collapse"
                 data-bs-target="#collapseTasks" aria-expanded="true" aria-controls="collapseTasks" title="Show / hide the tasks">
             <i class="fa-solid fa-chevron-up fa-sm"></i>
@@ -1134,7 +1134,7 @@
             <template v-else-if="tasks_tab == 'tasks-notes'">
                 <empty_state v-if="!all_notes || !all_notes.length" icon="fa-solid fa-note-sticky" title="No task notes yet" hint="Notes written in the tasks are gathered here"></empty_state>
                 <template v-for="(notes, idx) in all_notes">
-                    <long_text class="all-tasks-notes" :max="360"><smart_render :code="resolved_all_notes[idx] || notes.text || notes" language="markdown" :simple="true"></smart_render></long_text>
+                    <long_text class="all-tasks-notes" :max="360"><smart_render :code="resolved_all_notes[idx] || notes.text || notes" language="markdown" :simple="true" max-height="none"></smart_render></long_text>
                 </template>
             </template>
             

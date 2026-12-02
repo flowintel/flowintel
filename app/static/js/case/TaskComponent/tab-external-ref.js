@@ -147,9 +147,8 @@ export default {
     template: `
     <div class="col">
         <div :class="['ct-tab', { 'is-folded': refs_fold }]">
-            <div class="ct-tab-bar ct-intro fi-fold-head" @click="fold_click($event, 'task.refs')">
-                <span class="ct-intro-icon"><i class="fa-solid fa-globe"></i></span><span class="ct-intro-text">Reports, articles and tickets this task relies on</span><span class="ct-intro-count">[[ (task.external_references || []).length ]] link<span v-if="(task.external_references || []).length !== 1">s</span></span>
-                <div class="ms-auto">
+            <div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.refs')">
+                <div class="d-inline-flex gap-1">
                     <button v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin" class="btn btn-primary btn-sm" title="Add new external reference" data-bs-toggle="modal" :data-bs-target="'#create_external_ref_'+task.id">
                         <i class="fa-solid fa-plus me-1"></i> Add
                     </button>

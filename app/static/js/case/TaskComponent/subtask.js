@@ -236,7 +236,7 @@ export default {
 			<div class="task-section-header fi-fold-head" @click="fold_click($event, 'task.subtasks')">
 				<i class="fa-solid fa-list fa-sm me-1"></i><span class="section-title">Subtasks</span><span class="ct-section-badge">[[ task.subtasks.filter(s => s.completed).length ]]/[[ task.subtasks.length ]]</span>
 				<template v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-					<div class="ms-auto">
+					<div class="fi-head-actions">
 						<button class="btn btn-primary btn-sm" title="Add new subtask" data-bs-toggle="modal" :data-bs-target="'#create_subtask_'+task.id">
 							<i class="fa-solid fa-plus"></i>
 						</button>

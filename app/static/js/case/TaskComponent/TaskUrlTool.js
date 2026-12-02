@@ -171,7 +171,7 @@ export default {
                 <i class="fa-solid fa-screwdriver-wrench fa-sm me-1"></i><span class="section-title">Urls/Tools</span>
                 <span class="ct-section-badge">[[ url_tools(task).length ]]</span>
                 <template v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-                    <div class="ms-auto">
+                    <div class="fi-head-actions">
                         <button class="btn btn-primary btn-sm" title="Add new url/tool" data-bs-toggle="modal" :data-bs-target="'#create_url_tool_'+task.id">
                             <i class="fa-solid fa-plus"></i>
                         </button>

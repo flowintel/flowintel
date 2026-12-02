@@ -144,8 +144,7 @@ export default {
 	},
 	template: `
 	<div :class="['ct-tab', { 'is-folded': files_fold }]">
-		<div class="ct-tab-bar ct-intro fi-fold-head" @click="fold_click($event, 'task.files')">
-			<span class="ct-intro-icon"><i class="fa-solid fa-paperclip"></i></span><span class="ct-intro-text">Evidence, exports and documents attached to this task</span><span class="ct-intro-count">[[ task.files.length ]] file<span v-if="task.files.length !== 1">s</span></span>
+		<div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.files')">
 		    <button type="button" class="fi-fold-btn" @click="files_fold = !files_fold" :aria-expanded="!files_fold" :title="files_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
 		</div>
 		<div class="ct-tab-body">

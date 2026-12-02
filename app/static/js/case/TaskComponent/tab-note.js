@@ -26,6 +26,16 @@ export default {
 		const note_editor_render = ref([])		// Notes display in mermaid
 		const edit_mode = ref(-1)			// Boolean use when the note is in edit mode
 		const drafting = ref(false)			// first note of the task being written (no note yet)
+		const folded = Vue.reactive({})		// note id -> folded (header only)
+		function toggle_note(id) { folded[id] = !folded[id] }
+		function note_head_click(e, id) {
+			if (e.target.closest('button, a, input, .dropdown-menu')) return
+			toggle_note(id)
+		}
+		function note_preview(text) {
+			const line = (text || '').split('\n').map(l => l.replace(/^#+\s*|[*_`>]/g, '').trim()).find(Boolean) || ''
+			return line.length > 90 ? line.slice(0, 90) + '…' : line
+		}
 		// Resolved markdown source (not pre-rendered HTML) by note id — fed to
 		// <smart_render>, which does its own marked + mermaid rendering, including
 		// turning the ⟪@var⦂value⟫ markers left by resolveNoteVariables(mark=true)
@@ -242,6 +252,10 @@ export default {
 			is_exporting,
 			edit_mode,
 			drafting,
+			folded,
+			toggle_note,
+			note_head_click,
+			note_preview,
 			cancel_edit,
 			start_first_note,
 			resolved_notes_markdown,
@@ -258,15 +272,14 @@ export default {
 	template: `
 	<div>
 		<div :class="['ct-tab', { 'is-folded': notes_fold }]">
-			<div class="ct-tab-bar ct-intro fi-fold-head" @click="fold_click($event, 'task.notes')">
-				<span class="ct-intro-icon"><i class="fa-solid fa-note-sticky"></i></span><span class="ct-intro-text">Findings, write-ups and reasoning for this task, in markdown</span><span class="ct-intro-count">[[ task.notes.length ]] note<span v-if="task.notes.length !== 1">s</span></span>
-				<div class="ms-auto d-inline-flex gap-1" v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-					<a class="btn btn-outline-primary btn-sm" :href="'/analyzer/misp-modules?case_id='+task.case_id+'&task_id='+task.id" title="Analyze the notes with MISP modules">
-						<i class="fa-solid fa-magnifying-glass me-1"></i> Analyze
-					</a>
+			<div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.notes')">
+				<div class="d-inline-flex gap-1" v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
 					<button v-if="task.notes.length" class="btn btn-primary btn-sm" title="Add a new note" @click="add_notes_task()">
 						<i class="fa-solid fa-plus me-1"></i> New note
 					</button>
+					<a class="btn btn-outline-primary btn-sm" :href="'/analyzer/misp-modules?case_id='+task.case_id+'&task_id='+task.id" title="Analyze the notes with MISP modules">
+						<i class="fa-solid fa-magnifying-glass me-1"></i> Analyze
+					</a>
 				</div>
 			    <button type="button" class="fi-fold-btn" @click="notes_fold = !notes_fold" :aria-expanded="!notes_fold" :title="notes_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
 			</div>
@@ -298,30 +311,33 @@ export default {
 							</template>
 							<!-- Render an existing note -->
 							<template v-else>
-								<div class="ct-note-head">
+								<div :class="['ct-note-head', 'ct-note-head--fold', { 'is-folded': folded[task_note.id] }]" @click="note_head_click($event, task_note.id)">
 									<span class="cl-id">#[[key+1]]</span>
-									<div class="ct-note-actions" v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-										<button class="ct-icon-btn" @click="edit_note(task, task_note.id, key)" :id="'note_'+task.id" title="Edit the note">
+									<div class="ct-note-actions ct-note-actions--left" v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
+										<button class="ct-icon-btn ct-act ct-act--edit" @click="edit_note(task, task_note.id, key)" :id="'note_'+task.id" title="Edit the note">
 											<div hidden>[[task.title]]</div>
 											<i class="fa-solid fa-pen"></i>
 										</button>
 										<div class="dropdown">
-											<button class="ct-icon-btn" data-bs-toggle="dropdown" aria-expanded="false" title="Export the note">
+											<button class="ct-icon-btn ct-act ct-act--cal" data-bs-toggle="dropdown" aria-expanded="false" title="Export the note (PDF / DOCX)">
 												<i v-if="!is_exporting" class="fa-solid fa-download"></i>
 												<span v-else class="spinner-border spinner-border-sm" aria-hidden="true"></span>
 											</button>
-											<ul class="dropdown-menu dropdown-menu-end">
+											<ul class="dropdown-menu ct-note-export">
 												<li><button class="dropdown-item" :disabled="is_exporting" @click="export_notes(task, 'pdf', task_note.id)" title="Export markdown as pdf"><i class="fa-solid fa-file-pdf fa-fw me-2"></i>PDF</button></li>
 												<li><button class="dropdown-item" :disabled="is_exporting" @click="export_notes(task, 'docx', task_note.id)" title="Export markdown as docx"><i class="fa-solid fa-file-word fa-fw me-2"></i>DOCX</button></li>
 											</ul>
 										</div>
-										<button class="ct-icon-btn ct-icon-btn--danger" @click="delete_note(task, task_note.id, key)" title="Delete the note">
+										<button class="ct-icon-btn ct-note-del" @click="delete_note(task, task_note.id, key)" title="Delete the note">
 											<i class="fa-solid fa-trash"></i>
 										</button>
 									</div>
+									<span v-if="folded[task_note.id]" class="ct-note-preview" :title="note_preview(task_note.note)">[[ note_preview(task_note.note) ]]</span>
+									<button type="button" class="fi-fold-btn ct-note-fold" @click.stop="toggle_note(task_note.id)" :aria-expanded="String(!folded[task_note.id])"
+											:title="folded[task_note.id] ? 'Show the note' : 'Fold the note'"><i class="fa-solid fa-chevron-down"></i></button>
 								</div>
-								<div class="ct-note-body">
-									<long_text :max="420"><smart_render :code="getResolvedNoteMarkdown(task_note.id, task_note.note)" language="markdown"></smart_render></long_text>
+								<div class="ct-note-body" v-show="!folded[task_note.id]">
+									<long_text :max="420"><smart_render :code="getResolvedNoteMarkdown(task_note.id, task_note.note)" language="markdown" max-height="none"></smart_render></long_text>
 								</div>
 							</template>
 						</template>

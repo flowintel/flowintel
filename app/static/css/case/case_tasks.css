@@ -516,3 +516,34 @@ body.ct-col-resizing, body.ct-col-resizing * { cursor: col-resize !important; us
 .ct-tcell-users .tg-fit > * { flex: none; }
 .ct-tcell-users .tg-fit.is-open { flex-wrap: wrap; overflow: visible; }
 .ct-trow > .ct-tcell-users:has(.tg-fit.is-open) { overflow: visible; }
+
+/* ── no intro strips any more: a plain bar of buttons on the left (fold chevron alone on the right) ── */
+.ct-actbar { display: flex; align-items: center; gap: 8px; min-height: 34px; margin-bottom: 10px; padding: 0; border: 0; background: none; }
+.ct-actbar:empty, .ct-actbar:not(:has(button, a)) { display: none; }
+.ct-actbar .ct-tab-sub + .btn, .ct-actbar .ct-tab-sub + .d-inline-flex { margin-left: 4px; }
+/* section titles: their buttons right after the title */
+.fi-head-actions { display: inline-flex; align-items: center; gap: 6px; margin-left: 8px; }
+.fi-fold-head > .fi-fold-btn, .fi-fold-head > .ms-auto + .fi-fold-btn, .fi-fold-head > .fi-head-actions + .fi-fold-btn { margin-left: auto; }
+/* Tasks header: New task / Bulk create next to the title */
+.ct-section-title { align-items: center; flex-wrap: wrap; }
+.ct-create--head { margin-left: 4px; }
+.ct-create--head .btn { border-radius: 8px; }
+.ct-create--head .btn:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.ct-create--head .btn:last-child { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+/* Notes: each saved note folds (header click or chevron); actions right after the #id, chevron on the right */
+.ct-note-head--fold { cursor: pointer; user-select: none; }
+.ct-note-actions--left { margin-left: 4px !important; }
+.ct-note-preview { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .84rem; color: var(--bs-secondary-color); }
+.ct-note-fold { margin-left: auto; }
+.ct-note-head--fold.is-folded { border-bottom: 0; border-radius: 10px; }
+.ct-note-head--fold.is-folded .ct-note-fold i { transform: rotate(-90deg); }
+/* one scroll only: inside long_text the markdown viewer never scrolls on its own */
+.lt .cv-body, .lt .cv-md-body { max-height: none !important; overflow: visible !important; }
+/* note actions, Flowintel style: navy edit, light-blue export, soft red delete (filled on hover) */
+.ct-note-actions--left { display: inline-flex; align-items: center; gap: 4px; }
+.ct-note-actions--left .ct-icon-btn { width: 28px; height: 28px; }
+.ct-note-del { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); border-color: var(--bs-danger-border-subtle); }
+.ct-note-del:hover { color: #fff; background: var(--bs-danger); border-color: var(--bs-danger); }
+.ct-note-export { border-radius: 10px; padding: 4px; box-shadow: 0 10px 28px rgba(7, 13, 71, .15); }
+.ct-note-export .dropdown-item { border-radius: 7px; font-size: .86rem; }

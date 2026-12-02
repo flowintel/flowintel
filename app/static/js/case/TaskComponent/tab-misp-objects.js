@@ -301,9 +301,9 @@ export default {
 
         <!-- ===== Objects ===== -->
         <div :class="['ct-tab', { 'is-folded': mispobj_fold }]">
-            <div class="ct-tab-bar ct-intro fi-fold-head" @click="fold_click($event, 'task.misp_objects')">
-                <span class="ct-intro-icon"><i class="misp-icon misp-icon-object misp-simple"></i></span><span class="ct-intro-text"><strong>MISP objects</strong> of the case linked to this task</span><span class="ct-intro-count">[[ (task.misp_object_links || []).length ]] linked</span>
-                <button v-if="can_manage_links" class="btn btn-sm btn-primary ms-auto" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-link-modal-'+task.id" :aria-controls="'misp-link-modal-'+task.id" title="Link MISP objects of the case">
+            <div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.misp_objects')">
+                <span class="ct-tab-sub"><i class="misp-icon misp-icon-object misp-simple me-1"></i>Objects</span>
+                <button v-if="can_manage_links" class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-link-modal-'+task.id" :aria-controls="'misp-link-modal-'+task.id" title="Link MISP objects of the case">
                     <i class="fa-solid fa-link me-1"></i> Link objects
                 </button>
                 <button type="button" class="fi-fold-btn" @click="mispobj_fold = !mispobj_fold" :aria-expanded="!mispobj_fold" :title="mispobj_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
@@ -352,9 +352,9 @@ export default {
 
         <!-- ===== Standalone attributes ===== -->
         <div :class="['ct-tab mt-4', { 'is-folded': mispattr_fold }]">
-            <div class="ct-tab-bar ct-intro fi-fold-head" @click="fold_click($event, 'task.misp_attributes')">
-                <span class="ct-intro-icon"><i class="misp-icon misp-icon-attribute misp-simple"></i></span><span class="ct-intro-text"><strong>Standalone attributes</strong> of the case linked to this task</span><span class="ct-intro-count">[[ (task.misp_attribute_links || []).length ]] linked</span>
-                <button v-if="can_manage_links" class="btn btn-sm btn-primary ms-auto" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-attribute-link-modal-'+task.id" :aria-controls="'misp-attribute-link-modal-'+task.id" title="Link standalone MISP attributes of the case">
+            <div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.misp_attributes')">
+                <span class="ct-tab-sub"><i class="misp-icon misp-icon-attribute misp-simple me-1"></i>Standalone attributes</span>
+                <button v-if="can_manage_links" class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-attribute-link-modal-'+task.id" :aria-controls="'misp-attribute-link-modal-'+task.id" title="Link standalone MISP attributes of the case">
                     <i class="fa-solid fa-link me-1"></i> Link attributes
                 </button>
                 <button type="button" class="fi-fold-btn" @click="mispattr_fold = !mispattr_fold" :aria-expanded="!mispattr_fold" :title="mispattr_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>

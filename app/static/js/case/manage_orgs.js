@@ -105,7 +105,15 @@ export default {
         }
 
 
+        // personal org of a user: description "Org for user: 1-admin admin" → show just "admin admin"
+        function personal_of(org) {
+            const m = (org && org.description || '').match(/^Org for user:\s*\d+-(.+)$/)
+            return m ? m[1].trim() : ''
+        }
+        function org_desc(org) { return personal_of(org) || org.description || '' }
+
         return {
+            personal_of, org_desc,
             orgs,
             orgs_to_add, new_owner, add_error, owner_error, owner_candidates, owner_name,
             remove_org_case,
@@ -142,13 +150,13 @@ export default {
                 <div class="collapse show" id="collapseOrgs">
                     <div class="morg-grid mt-2">
                         <div v-for="org in cases_info.orgs_in_case" :key="org.id" :class="['morg-card', { 'is-owner': org.id == cases_info.case.owner_org_id }]">
-                            <span class="morg-card-icon"><i class="fa-solid fa-building"></i></span>
+                            <span class="morg-card-icon"><i :class="personal_of(org) ? 'fa-solid fa-user' : 'fa-solid fa-building'"></i></span>
                             <div class="morg-card-text">
                                 <div class="morg-card-name">
                                     [[ org.name ]]
                                     <span v-if="org.id == cases_info.case.owner_org_id" class="morg-owner" title="This organisation owns the case"><i class="fa-solid fa-crown"></i>Owner</span>
                                 </div>
-                                <div class="morg-card-desc" :title="org.description">[[ org.description || 'No description' ]]</div>
+                                <div v-if="!personal_of(org)" class="morg-card-desc" :title="org.description">[[ org.description || 'No description' ]]</div>
                             </div>
                             <button v-if="org.id != cases_info.case.owner_org_id && (!cases_info.permission.read_only && cases_info.present_in_case || cases_info.permission.admin)"
                                     class="morg-remove" @click="remove_org_case(cases_info, org)" title="Remove the organisation from the case" :aria-label="'Remove ' + org.name">
