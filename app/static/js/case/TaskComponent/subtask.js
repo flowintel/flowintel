@@ -32,33 +32,51 @@ export default {
 			await display_toast(res)
 		}
 
+		// New subtask(s): one line by default; "Several subtasks" = one per line, created in that order
+		const new_sub = Vue.ref('')
+		const multi_sub = Vue.ref(false)
+		const creating = Vue.ref(false)
+		const new_sub_lines = Vue.computed(() => multi_sub.value
+			? new_sub.value.split('\n').map(l => l.trim()).filter(Boolean)
+			: (new_sub.value.trim() ? [new_sub.value.trim()] : []))
+		function set_multi(v) {
+			multi_sub.value = v
+			// one line: keep the first line only
+			if (!v) new_sub.value = (new_sub.value.split('\n').find(l => l.trim()) || '').trim()
+			Vue.nextTick(() => document.getElementById('textarea-subtask-' + props.task.id)?.focus())
+		}
 		async function create_subtask(task) {
 			$("#textarea-subtask-error-" + task.id).text("")
-			let description = $("#textarea-subtask-" + task.id).val()
-			if (!description) {
-				$("#textarea-subtask-error-" + task.id).text("Cannot be empty...").css("color", "brown")
+			const lines = new_sub_lines.value
+			if (!lines.length) {
+				$("#textarea-subtask-error-" + task.id).text("Cannot be empty...")
+				return
 			}
-
-			const res = await fetch("/case/" + task.case_id + "/task/" + task.id + "/create_subtask", {
-				method: "POST",
-				headers: {
-					"X-CSRFToken": $("#csrf_token").val(), "Content-Type": "application/json"
-				},
-				body: JSON.stringify({
-					"description": description
+			creating.value = true
+			let created = 0
+			for (const description of lines) {
+				const res = await fetch("/case/" + task.case_id + "/task/" + task.id + "/create_subtask", {
+					method: "POST",
+					headers: { "X-CSRFToken": $("#csrf_token").val(), "Content-Type": "application/json" },
+					body: JSON.stringify({ "description": description })
 				})
-			});
-			if (await res.status == 200) {
-				let loc = await res.json()
-
+				if (res.status != 200) { await display_toast(res); break }
+				const loc = await res.json()
 				task.subtasks.push({ "id": loc["id"], "description": description, "task_id": task.id, "completed": false, "task_order_id": task.subtasks.length })
 				task.nb_open_subtasks += 1
+				created++
+			}
+			creating.value = false
+			if (created) {
 				touchTaskAndCaseLastModif(task, props.cases_info)
-				create_message("Subtask created", "success-subtle", false, "fas fa-plus")
-				$("#textarea-subtask-" + task.id).val("")
+				create_message(created === 1 ? "Subtask created" : created + " subtasks created", "success-subtle", false, "fas fa-plus")
+			}
+			if (created === lines.length) {
+				new_sub.value = ''
 				$("#create_subtask_" + task.id).modal("hide")
-			} else {
-				await display_toast(res)
+			} else if (created && multi_sub.value) {
+				// keep only the lines not created yet
+				new_sub.value = lines.slice(created).join('\n')
 			}
 		}
 
@@ -220,6 +238,7 @@ export default {
 
 		const subtasks_fold_ref = use_fold('task.subtasks')
 		return {
+			new_sub, multi_sub, creating, new_sub_lines, set_multi,
 		    subtasks_fold: subtasks_fold_ref, fold_click,
 			sub_list, can_drag,
 			sub_filter, nb_done, nb_open, shown, sub_pager, in_view, set_filter, position,
@@ -326,13 +345,23 @@ export default {
                     <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-					<label class="fi-label" :for="'textarea-subtask-'+task.id">Subtask</label>
-					<textarea class="form-control" :id="'textarea-subtask-'+task.id" rows="3" placeholder="e.g. Check the sign-in logs of the last 7 days"/>
+					<label class="fi-label" :for="'textarea-subtask-'+task.id">[[ multi_sub ? 'Subtasks (one per line)' : 'Subtask' ]]</label>
+					<input v-if="!multi_sub" type="text" class="form-control" :id="'textarea-subtask-'+task.id" v-model="new_sub"
+						   placeholder="e.g. Check the sign-in logs of the last 7 days" @keyup.enter="!creating && create_subtask(task)">
+					<textarea v-else class="form-control" :id="'textarea-subtask-'+task.id" v-model="new_sub" rows="6"
+							  placeholder="Check the sign-in logs&#10;Reset the password&#10;Remove the inbox rule"></textarea>
 					<div class="text-danger small mt-1" :id="'textarea-subtask-error-'+task.id"></div>
+					<div class="form-check form-switch mt-3">
+						<input class="form-check-input" type="checkbox" role="switch" :id="'multi-subtask-'+task.id" :checked="multi_sub" @change="set_multi($event.target.checked)">
+						<label class="form-check-label" :for="'multi-subtask-'+task.id">Several subtasks (one per line)</label>
+					</div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button @click="create_subtask(task)" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Add</button>
+                    <button @click="create_subtask(task)" class="btn btn-primary" :disabled="creating || !new_sub_lines.length">
+                        <span v-if="creating" class="spinner-border spinner-border-sm me-1"></span><i v-else class="fa-solid fa-plus me-1"></i>
+                        [[ new_sub_lines.length > 1 ? 'Add ' + new_sub_lines.length + ' subtasks' : 'Add' ]]
+                    </button>
                 </div>
             </div>
         </div>
