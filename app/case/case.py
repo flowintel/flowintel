@@ -1249,4 +1249,4 @@ def delete_case_file(cid, fid):
   
 
 # Register route modules — must be imported after case_blueprint is defined
-from . import case_misp, case_modules, case_notes, case_rulezet  # noqa: E402, F401
+from . import case_misp, case_modules, case_notes, case_rulezet, files_routes  # noqa: E402, F401

@@ -12,6 +12,8 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_list.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/file_manager.css') }}">
+<script>window.FLOWINTEL_FILE_MAX_SIZE = {{ config.get('FILE_UPLOAD_MAX_SIZE', 5242880) | int }};</script>
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_picker.css') }}">
 <script src="{{ url_for('static',filename='js/vendor/codemirror.js') }}"></script>
 <script src="{{ url_for('static',filename='js/note_variable_completions.js') }}"></script>
