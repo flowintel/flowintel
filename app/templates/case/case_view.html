@@ -1111,8 +1111,8 @@
                     <span>Task</span>
                     <span>Status<span class="ct-col-resize" @mousedown.prevent="start_col_resize('status', $event)" @dblclick="reset_col_width('status')" title="Drag to resize · double-click to reset"></span></span>
                     <span class="ct-hide-md">Tags<span class="ct-col-resize" @mousedown.prevent="start_col_resize('tags', $event)" @dblclick="reset_col_width('tags')" title="Drag to resize · double-click to reset"></span></span>
-                    <span>Assignees<span class="ct-col-resize" @mousedown.prevent="start_col_resize('users', $event)" @dblclick="reset_col_width('users')" title="Drag to resize · double-click to reset"></span></span>
-                    <span>Deadline<span class="ct-col-resize" @mousedown.prevent="start_col_resize('deadline', $event)" @dblclick="reset_col_width('deadline')" title="Drag to resize · double-click to reset"></span></span>
+                    <span class="ct-hide-sm">Assignees<span class="ct-col-resize" @mousedown.prevent="start_col_resize('users', $event)" @dblclick="reset_col_width('users')" title="Drag to resize · double-click to reset"></span></span>
+                    <span class="ct-hide-sm">Deadline<span class="ct-col-resize" @mousedown.prevent="start_col_resize('deadline', $event)" @dblclick="reset_col_width('deadline')" title="Drag to resize · double-click to reset"></span></span>
                     <span class="ct-hide-md">Content<span class="ct-col-resize" @mousedown.prevent="start_col_resize('content', $event)" @dblclick="reset_col_width('content')" title="Drag to resize · double-click to reset"></span></span>
                     <span class="ct-hide-md">Modified<span class="ct-col-resize" @mousedown.prevent="start_col_resize('modified', $event)" @dblclick="reset_col_width('modified')" title="Drag to resize · double-click to reset"></span></span>
                     <span class="text-end">Actions</span>
@@ -1300,10 +1300,17 @@
                     url_set('task_view', v, 'cards')       // "cards" is the default: not written in the URL
                 }
                 url_set('task_view', task_view.value, 'cards')   // the URL always tells the mode shown (a copied link opens the same way)
-                // Too narrow for the table: the tasks are shown as cards (the saved choice is kept and comes back when wide again)
-                const narrow_mq = window.matchMedia('(max-width: 991.98px)')
-                const task_narrow = ref(narrow_mq.matches)
-                narrow_mq.addEventListener('change', e => { task_narrow.value = e.matches })
+                // Tasks section too narrow for the table: the tasks are shown as cards
+                // (the saved choice is kept and comes back when there is room again)
+                const task_narrow = ref(false)
+                onMounted(() => {
+                    const watch_width = () => {
+                        const el = document.getElementById('task-collapse')
+                        if (!el) return setTimeout(watch_width, 300)
+                        new ResizeObserver(([e]) => { task_narrow.value = e.contentRect.width < 760 }).observe(el)
+                    }
+                    watch_width()
+                })
                 const shown_task_view = computed(() => task_view.value === 'table' && task_narrow.value ? 'cards' : task_view.value)
                 // Table mode: column widths (px), resizable from the header, remembered per browser
                 const TASK_COL_DEFAULTS = { status: 175, tags: 280, users: 200, deadline: 155, content: 215, modified: 140 }
