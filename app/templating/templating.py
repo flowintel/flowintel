@@ -262,7 +262,7 @@ def get_page_case_templates():
     if custom_tags:
         custom_tags = ast.literal_eval(custom_tags)
 
-    templates, nb_pages = TemplateModel.sort_cases(page, 
+    templates, nb_pages, total = TemplateModel.sort_cases(page, 
                                         title_filter, 
                                         taxonomies,
                                         galaxies, 
@@ -271,14 +271,15 @@ def get_page_case_templates():
                                         custom_tags,
                                         or_and_taxo, 
                                         or_and_galaxies,
-                                        q)
+                                        q,
+                                        per_page=request.args.get('per_page', 25, type=int))
 
     templates_list = list()
     for template in templates:
         loc_template = template.to_json(current_user)
         loc_template["current_user_permission"] = CommonModel.get_role(current_user).to_json()
         templates_list.append(loc_template)
-    return {"templates": templates_list, "nb_pages": nb_pages}
+    return {"templates": templates_list, "nb_pages": nb_pages, "total": total}
 
 
 @templating_blueprint.route("/get_case_template/<cid>", methods=['GET'])
@@ -404,7 +405,7 @@ def get_page_task_templates():
     if custom_tags:
         custom_tags = ast.literal_eval(custom_tags)
 
-    templates, nb_pages = TaskModel.sort_tasks(page, 
+    templates, nb_pages, total = TaskModel.sort_tasks(page, 
                                                 title_filter, 
                                                 taxonomies, 
                                                 galaxies, 
@@ -413,13 +414,14 @@ def get_page_task_templates():
                                                 custom_tags,
                                                 or_and_taxo, 
                                                 or_and_galaxies,
-                                                q)
+                                                q,
+                                                per_page=request.args.get('per_page', 25, type=int))
 
     if templates:
         templates_list = list()
         for template in templates:
             templates_list.append(TemplateModel.regroup_task_info(template, current_user))
-        return {"templates": templates_list, "nb_pages": nb_pages}
+        return {"templates": templates_list, "nb_pages": nb_pages, "total": total}
     return {"message": "Template not found"}
 
 

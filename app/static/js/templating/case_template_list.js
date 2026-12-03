@@ -67,11 +67,11 @@ export default {
     template: /* html */ `
     <loading_overlay :loading="loading" :empty="!templates.length" label="Loading case templates…">
     <template #skeleton>
-    <div v-if="view === 'table'" class="cl-card">
+    <div v-if="view === 'table'" class="cl-card lo-page">
       <table class="table cl-table">
         <thead><tr><th v-for="n in 6" :key="n"><span class="lo-sk" style="width: 60%"></span></th></tr></thead>
         <tbody>
-          <tr v-for="n in 8" :key="n">
+          <tr v-for="n in 16" :key="n">
             <td><span class="lo-sk" style="width: 28px"></span></td>
             <td><span class="lo-sk" :style="{ width: (55 + (n * 7) % 35) + '%' }"></span><span class="lo-sk lo-sk-sm" style="width: 30%"></span></td>
             <td><span class="lo-sk" style="width: 80%"></span></td>
@@ -82,8 +82,8 @@ export default {
         </tbody>
       </table>
     </div>
-    <div v-else class="cl-grid lo-skeleton">
-      <article v-for="n in 4" :key="n" class="cl-tile">
+    <div v-else class="cl-grid lo-skeleton lo-page">
+      <article v-for="n in 10" :key="n" class="cl-tile">
         <header class="cl-tile-head"><span class="lo-sk" style="width: 34px"></span><span class="lo-sk" :style="{ width: (35 + (n * 11) % 30) + '%' }"></span></header>
         <div class="cl-tile-meta"><span class="lo-sk" style="width: 90px"></span><span class="lo-sk" style="width: 110px"></span></div>
         <div><span class="lo-sk lo-sk-sm" style="width: 90%"></span><span class="lo-sk lo-sk-sm" style="width: 65%"></span></div>

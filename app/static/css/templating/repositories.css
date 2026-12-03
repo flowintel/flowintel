@@ -1,0 +1,44 @@
+/* Template repositories (/templating/repositories). Builds on case_tasks.css (.ct-*) and case_list.css (.cl-*). */
+
+.rp-help-toggle { padding: 0; color: var(--bs-secondary-color); text-decoration: none; font-size: .85rem; }
+.rp-help-toggle:hover { color: var(--fi-accent, #1f3763); }
+.rp-help-card { margin-top: 8px; padding: 16px 18px; border: 1px solid var(--bs-border-color); border-radius: 12px; background: var(--bs-body-bg);
+    box-shadow: 0 1px 2px rgba(7,13,71,.06), 0 2px 8px rgba(7,13,71,.06); font-size: .86rem; }
+.rp-help-intro { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 16px; }
+.rp-help-intro .fi-modal-icon { flex: none; }
+.rp-legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+.rp-legend .ct-tab-sub { display: block; margin-bottom: 8px; }
+.rp-legend-row { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; font-size: .82rem; }
+.rp-legend-row .ct-icon-btn, .rp-legend-row .btn { pointer-events: none; flex: none; }
+
+.rp-item .rp-url { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-item.is-open { border-color: var(--fi-accent, #1f3763); }
+.rp-item.is-open .ct-chevron { transform: rotate(90deg); color: var(--fi-accent, #1f3763); }
+.rp-item .ct-desc { white-space: pre-wrap; }
+.rp-panel { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; padding-top: 16px; }
+.rp-panel .task-section { margin-bottom: 0; }
+
+.rp-empty { padding: 18px; text-align: center; color: var(--bs-secondary-color); font-size: .82rem; }
+.rp-entry { align-items: flex-start; gap: 10px; padding: 10px 14px; }
+.rp-entry:last-child { border-bottom: 0; }
+.rp-entry.is-newer { box-shadow: inset 3px 0 0 var(--bs-warning); }
+.rp-entry-main { flex: 1; min-width: 0; }
+.rp-entry-title { font-weight: 600; font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-entry-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 3px; }
+.rp-entry-meta .ctl-uuid { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-entry-warn { margin-top: 4px; font-size: .75rem; color: var(--bs-warning-text-emphasis); }
+.rp-entry-warn i { color: var(--bs-warning); margin-right: 4px; }
+.rp-entry-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+
+.rp-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: .7rem; font-weight: 600; white-space: nowrap;
+    color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color-translucent); }
+.rp-pill--success { color: var(--bs-success-text-emphasis); background: var(--bs-success-bg-subtle); border-color: var(--bs-success-border-subtle); }
+.rp-pill--warning { color: var(--bs-warning-text-emphasis); background: var(--bs-warning-bg-subtle); border-color: var(--bs-warning-border-subtle); }
+.rp-pill--info { color: var(--bs-info-text-emphasis); background: var(--bs-info-bg-subtle); border-color: var(--bs-info-border-subtle); }
+.rp-btn-warning { color: var(--bs-warning-text-emphasis); border-color: var(--bs-warning-border-subtle); background: var(--bs-warning-bg-subtle); }
+.rp-import { border-radius: 8px; height: 30px; display: inline-flex; align-items: center; font-size: .78rem; }
+
+.rp-raw { background: var(--bs-tertiary-bg); font-size: .82rem; white-space: pre; overflow-x: auto; border-radius: 0; }
+.rp-diff { font-size: .82rem; margin: 0; }
+.rp-scan-list { border: 1px solid var(--bs-border-color); border-radius: 10px; overflow: hidden; }
+.rp-scan-list .rp-entry { align-items: center; justify-content: space-between; }

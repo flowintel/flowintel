@@ -1397,14 +1397,16 @@ def get_all_note_template():
     """Get all note template"""
     return Note_Template_Model.query.all()
 
-def get_note_template_by_page(page: int, title_search: str = None, title_sort: bool = False):
+def get_note_template_by_page(page: int, title_search: str = None, title_sort: bool = False, per_page: int = 20):
     """Get note template by page"""
     query = Note_Template_Model.query
     if title_search:
         query = query.filter(Note_Template_Model.title.ilike(f"%{title_search}%"))
     if title_sort:
         query = query.order_by(Note_Template_Model.title)
-    return query.paginate(page=page, per_page=20, max_per_page=50)
+    if per_page not in (10, 20, 25, 50, 100):
+        per_page = 20
+    return query.paginate(page=page, per_page=per_page, max_per_page=100)
 
 import re
 

@@ -107,7 +107,15 @@
     </div>
 
     <div class="cl-toolbar">
+        <label v-if="templates_list && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of case templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Case templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
         <app-pagination v-if="templates_list.nb_pages" :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_templates" scroll="page"></app-pagination>
+        <div class="d-inline-flex align-items-center gap-3 justify-self-end">
+        <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'case template' : 'case templates' ]]</span>
         <div class="cl-view" role="group" aria-label="Display" title="Switch between the table and the cards">
             <button type="button" :class="{ 'is-active': view === 'table' }" :aria-pressed="view === 'table'" @click="set_view('table')" title="Show as a table">
                 <i class="fa-solid fa-table-list"></i>Table
@@ -115,6 +123,7 @@
             <button type="button" :class="{ 'is-active': view === 'cards' }" :aria-pressed="view === 'cards'" @click="set_view('cards')" title="Show as cards">
                 <i class="fa-solid fa-grip"></i>Cards
             </button>
+        </div>
         </div>
     </div>
 
@@ -129,8 +138,15 @@
     <case_template_list v-else :templates="templates_list.templates || []" :loading="loading" :view="view"
                         :can-manage="can_manage_templates" @delete="ask_delete"></case_template_list>
 
-    <div v-if="templates_list.templates && templates_list.templates.length && templates_list.nb_pages > 1" class="cl-toolbar cl-toolbar--bottom">
+    <div v-if="templates_list.templates && templates_list.templates.length && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-toolbar cl-toolbar--bottom">
+        <label v-if="templates_list && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of case templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Case templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
         <app-pagination :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_templates" scroll="page"></app-pagination>
+        <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'case template' : 'case templates' ]]</span>
     </div>
 {% endblock %}
 
@@ -164,6 +180,18 @@
                 const to_delete = ref(null)
                 let searchTimer = null
 
+
+                // 25 per page on every visit; another size only lasts for this visit (?per_page= in the URL), like the case index
+                const DEFAULT_PER_PAGE = 25
+                const url_pp = parseInt(new URLSearchParams(location.search).get('per_page'))
+                const per_page = ref([10, 25, 50, 100].includes(url_pp) ? url_pp : DEFAULT_PER_PAGE)
+                function set_per_page(n) {
+                    per_page.value = n
+                    const u = new URL(location.href)
+                    if (n === DEFAULT_PER_PAGE) u.searchParams.delete('per_page'); else u.searchParams.set('per_page', n)
+                    history.replaceState(history.state, '', u)
+                    fetch_templates(1)
+                }
                 let title_filter = false
                 let asc_desc = true
 
@@ -192,7 +220,7 @@
 
                 async function fetch_templates(page){
                     loading.value = true
-                    let loc_page = `page=${page}`
+                    let loc_page = `page=${page}&per_page=${per_page.value}`
                     let loc_or_and_taxo = `&or_and_taxo=${tag_filter_state.value.or_and_taxo}`
                     let loc_or_and_galax = `&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}`
                     let loc_title = `&title=${title_filter}`
@@ -216,7 +244,8 @@
                         let loc = await res.json()
                         templates_list.value = {
                             templates: asc_desc ? loc.templates : loc.templates.reverse(),
-                            nb_pages: loc.nb_pages
+                            nb_pages: loc.nb_pages,
+                            total: loc.total
                         }
                         current_page.value = page
                     } finally {
@@ -264,6 +293,9 @@
                     current_page,
                     loading,
                     view,
+                    per_page,
+                    DEFAULT_PER_PAGE,
+                    set_per_page,
                     set_view,
                     to_delete,
 
