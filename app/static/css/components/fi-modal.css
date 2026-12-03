@@ -43,8 +43,7 @@
     background: var(--fi-accent, #1f3763); color: #fff; font-size: 1rem; box-shadow: 0 2px 6px rgba(7, 13, 71, .18); }
 .fi-modal-icon .misp-icon { filter: brightness(0) invert(1); }
 .fi-modal-icon--danger { background: var(--bs-danger); box-shadow: 0 2px 6px rgba(220, 53, 69, .25); }
-.fi-modal-icon--success { background: var(--bs-success); }
-[data-bs-theme="dark"] .fi-modal-icon:not(.fi-modal-icon--danger):not(.fi-modal-icon--success) { color: #0b1530; }
+[data-bs-theme="dark"] .fi-modal-icon:not(.fi-modal-icon--danger) { color: #0b1530; }
 
 .fi-modal .modal-body { padding: 18px 20px; }
 .fi-modal .modal-footer { gap: 8px; padding: 12px 20px; border-top: 1px solid var(--bs-border-color-translucent); background: var(--bs-tertiary-bg); }
@@ -64,10 +63,6 @@
 .fi-modal .btn-primary { background: var(--fi-accent, #1f3763); border-color: var(--fi-accent, #1f3763); }
 .fi-modal .btn-primary:hover { background: color-mix(in srgb, var(--fi-accent, #1f3763) 85%, #000); border-color: color-mix(in srgb, var(--fi-accent, #1f3763) 85%, #000); }
 [data-bs-theme="dark"] .fi-modal .btn-primary { color: #0b1530; }
-
-/* a "danger" confirmation text */
-.fi-modal-warn { display: flex; gap: 10px; padding: 10px 12px; border-radius: 10px; font-size: .86rem;
-    color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); border: 1px solid var(--bs-danger-border-subtle); }
 
 /* ── Flowintel delete button (outside modals too): soft red, filled on hover ── */
 .fi-btn-danger { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; font-weight: 600;

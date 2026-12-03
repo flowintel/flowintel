@@ -206,14 +206,6 @@
 .ct-note-body { padding: 12px 16px; overflow-wrap: anywhere; }
 .ct-note-body :is(p, ul, ol, pre, blockquote):last-child { margin-bottom: 0; }
 
-/* Files tab: drop zone + table */
-.ct-upload { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; padding: 12px 14px; border: 1.5px dashed var(--bs-border-color);
-    border-radius: 10px; background: var(--bs-tertiary-bg); transition: border-color .12s ease, background .12s ease; }
-.ct-upload.is-over { border-color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }
-.ct-upload-icon { font-size: 1.4rem; color: var(--fi-accent, #1f3763); }
-.ct-upload-text { min-width: 0; font-size: .86rem; color: var(--bs-secondary-color); }
-.ct-upload-pick { color: var(--bs-primary); font-weight: 600; cursor: pointer; text-decoration: underline; }
-.ct-upload-chosen { margin-top: 2px; color: var(--bs-body-color); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ct-nowrap { width: 1%; white-space: nowrap; }
 .ct-num-cell { font-variant-numeric: tabular-nums; }
 .ct-file-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -230,28 +222,14 @@
 .ct-tab-bar { display: flex; align-items: center; gap: 8px; min-height: 34px; margin-bottom: 10px; }
 .ct-tab-bar > .ms-auto { margin-left: auto; }
 .ct-tab-bar .btn { border-radius: 8px; }
-.ct-tab-count { color: var(--bs-secondary-color); font-size: .82rem; font-variant-numeric: tabular-nums; }
 .ct-tab-sub { display: inline-flex; align-items: center; gap: 4px; font-size: .74rem; font-weight: 700; letter-spacing: .05em;
     text-transform: uppercase; color: var(--bs-secondary-color); }
 .ct-tab-sub > i { color: var(--fi-accent, #1f3763); }
 .ct-tab-body { min-width: 0; }
 
-/* actions of the Files / External references tables: always visible (not only on hover like the case list) */
-.ct-file-table .cl-actions, .ct-ref-table .cl-actions { opacity: 1 !important; }
+/* actions of the External references table: always visible (not only on hover like the case list) */
+.ct-ref-table .cl-actions { opacity: 1 !important; }
 
-/* intro strip at the top of the Notes / Files / External references / MISP tabs */
-.ct-intro { gap: 12px; margin-bottom: 14px; padding: 10px 12px; border: 1px solid var(--bs-border-color); border-radius: 12px;
-    background: linear-gradient(90deg, color-mix(in srgb, var(--fi-accent, #1f3763) 7%, var(--bs-body-bg)) 0%, var(--bs-body-bg) 60%); }
-.ct-intro-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 10px;
-    background: var(--fi-accent, #1f3763); color: #fff; font-size: .95rem; box-shadow: 0 2px 6px rgba(7, 13, 71, .18); }
-.ct-intro-icon .misp-icon { filter: brightness(0) invert(1); }
-[data-bs-theme="dark"] .ct-intro-icon { color: #0b1530; }
-.ct-intro-text { min-width: 0; font-size: .86rem; color: var(--bs-secondary-color); }
-.ct-intro-text strong { color: var(--bs-body-color); font-weight: 600; }
-.ct-intro-count { flex: none; padding: 2px 10px; border-radius: 999px; font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums;
-    color: var(--fi-accent, #1f3763); background: color-mix(in srgb, var(--fi-accent, #1f3763) 10%, var(--bs-body-bg)); }
-[data-bs-theme="dark"] .ct-intro-count { color: var(--fi-accent, #8fa8d8); }
-@media (max-width: 700px) { .ct-intro-text { display: none; } }
 .ct-tabs .misp-icon { width: 1.1em; height: 1.1em; vertical-align: -2px; }
 
 /* Status of the Main tab = the status badge of the task card, clickable */
@@ -266,10 +244,6 @@
 .ct-row .ct-row-actions { opacity: 1 !important; }
 
 /* Tasks filter modal */
-.ct-filter-modal .modal-content { border: 0; border-radius: 14px; box-shadow: 0 20px 50px rgba(7, 13, 71, .25); }
-.ct-filter-modal .modal-header { align-items: center; border-bottom: 1px solid var(--bs-border-color-translucent); }
-.ct-filter-modal .modal-footer { border-top: 1px solid var(--bs-border-color-translucent); }
-.ct-filter-modal .modal-footer .btn { border-radius: 8px; }
 .ct-filter-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .ct-filter-head .ct-tab-sub i { margin-right: 4px; }
 .ct-sort-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px; }

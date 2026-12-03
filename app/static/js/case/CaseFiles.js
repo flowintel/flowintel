@@ -8,7 +8,6 @@ export default {
 	components: { file_manager },
 	props: {
 		case_id: Number,
-		case_files_list: Object,
 		cases_info: Object,
 	},
 	emits: ['files_change', 'note_change'],

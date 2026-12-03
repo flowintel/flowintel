@@ -123,17 +123,6 @@ export default {
 			await display_toast(res)
 		}
 
-		function present_user_in_task(task_user_list, user) {
-			// Check if user is already assign
-			let index = -1
-
-			for (let i = 0; i < task_user_list.length; i++) {
-				if (task_user_list[i].id == user.id)
-					index = i
-			}
-			return index
-		}
-
 		async function notify_user(user_id) {
 			// Send a notification to the user
 			const res = await fetch(
@@ -246,7 +235,6 @@ export default {
 			users_to_assign,
 			change_status,
 			notify_user,
-			present_user_in_task,
 			remove_assigned_user,
 			submit_module_task,
 			delete_task

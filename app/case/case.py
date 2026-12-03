@@ -1175,41 +1175,6 @@ def remove_case_link(cid, clid):
 ## Files ##
 ###########
 
-@case_blueprint.route("/<cid>/add_files", methods=['POST'])
-@login_required
-@editor_required
-def add_files(cid):
-    """Add files to a case"""
-    from ..utils.utils import validate_file_size
-    
-    case = CommonModel.get_case(cid)
-    if case:
-        if CommonModel.get_present_in_case(cid, current_user) or current_user.is_admin():
-            files_list = request.files
-            if files_list:
-                # Validate file sizes before processing
-                for file_key in files_list:
-                    file_obj = files_list[file_key]
-                    if file_obj.filename:
-                        is_valid, error_msg, file_size_mb = validate_file_size(file_obj)
-                        if not is_valid:
-                            flowintel_log("audit", 400, "Add files to case: File size too large", User=current_user.email, CaseId=cid, FileName=file_obj.filename, FileSizeMB=file_size_mb)
-                            return {"message": error_msg, "toast_class": "danger-subtle"}, 400
-                
-                created_files = CaseModel.add_file_core(case, files_list, current_user)
-                if created_files:
-                    files_count = len(created_files)
-                    total_size = sum(f.file_size for f in created_files)
-                    file_names = ", ".join([f.name for f in created_files])
-                    flowintel_log("audit", 200, "Files added to case", User=current_user.email, CaseId=cid, FilesCount=files_count, TotalSize=total_size, FileNames=file_names)
-                    return {"message": f"{files_count} file(s) uploaded successfully", "toast_class": "success-subtle"}, 200
-                return {"message": "Error uploading files", "toast_class": "danger-subtle"}, 400
-            return {"message": "No files provided", "toast_class": "warning-subtle"}, 400
-        flowintel_log("audit", 403, "Add files to case: Permission denied", User=current_user.email, CaseId=cid)
-        return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
-    return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
-
-
 @case_blueprint.route("/<cid>/download_case_file/<fid>", methods=['GET'])
 @login_required
 def download_case_file(cid, fid):
