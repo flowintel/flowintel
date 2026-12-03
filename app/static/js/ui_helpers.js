@@ -102,7 +102,7 @@
     }
 
     // For the curious ones with the developer tools open (not-found page only)
-    if (document.getElementById('nf-code')) setTimeout(() => console.log(
+    if (document.getElementById('nf-zero')) setTimeout(() => console.log(
         '%c  __ _               _       _       _ \n / _| | _____      _(_)_ __ | |_ ___| |\n| |_| |/ _ \\ \\ /\\ / / | \'_ \\| __/ _ \\ |\n|  _| | (_) \\ V  V /| | | | | ||  __/ |\n|_| |_|\\___/ \\_/\\_/ |_|_| |_|\\__\\___|_|\n' +
         '%c\nYou dug this far? You clearly belong in incident response. 🕵️\nFound a bug? Report it: https://github.com/flowintel/flowintel/issues 🐞\n',
         'color:#8fa8d8;font-family:monospace;font-weight:bold', 'color:inherit;font-size:12px'), 1500)

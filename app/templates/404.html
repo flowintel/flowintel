@@ -1,53 +1,110 @@
 {% extends 'base.html' %}
 
+{% block head %}
+{{ super() }}
+<style>
+    .nf-code { user-select: none; }
+    .nf-zero { display: inline-block; transition: transform .2s; }
+    .nf-zero.is-pressing { animation: nf-wobble .25s infinite; }
+    .nf-zero.is-hatched { transform: scale(0); }
+    @keyframes nf-wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+    #nf-board { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .6s; }
+    #nf-board.is-on { opacity: 1; }
+    .nf-wrap { position: relative; z-index: 1; }
+    .nf-hud { font-size: .85rem; color: var(--bs-secondary-color); min-height: 1.4em; }
+    @media (prefers-reduced-motion: reduce) { .nf-zero.is-pressing { animation: none; } }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="d-flex align-items-center justify-content-center vh-100">
+<canvas id="nf-board"></canvas>
+<div class="d-flex align-items-center justify-content-center vh-100 nf-wrap">
     <div class="text-center">
-        <h1 class="display-1 fw-bold" id="nf-code" style="user-select:none">404</h1>
+        <h1 class="display-1 fw-bold nf-code">4<span class="nf-zero" id="nf-zero">0</span>4</h1>
         <p class="fs-3"> <span class="text-danger">Opps!</span> Page not found.</p>
-        <p class="lead" id="nf-lead">
+        <p class="lead">
             The page you're looking for doesn't exist.
             </p>
+        <div class="nf-hud mb-2" id="nf-hud"></div>
         <a href="/" class="btn btn-primary">Go home</a>
     </div>
 </div>
-
 {% endblock %}
 
 {% block script %}
 {{ super() }}
 <script>
 (function () {
-    // Three clicks on the code: a short bug hunt
-    // Delegated: Vue re-renders the page content after this script runs
-    const lead = () => document.getElementById('nf-lead')
-    let n = 0, t, on = false
-    document.addEventListener('click', e => {
-        if (!e.target.closest || !e.target.closest('#nf-code')) return
-        clearTimeout(t); t = setTimeout(() => n = 0, 800)
-        if (++n < 3 || on) return
-        n = 0; on = true
-        let score = 0, left = 15
-        const old = lead().textContent
-        const tick = () => lead().textContent = `🐞 Bugs squashed: ${score} · ${left}s left`
-        tick()
-        const spawn = setInterval(() => {
-            const b = document.createElement('button')
-            b.type = 'button'; b.textContent = '🐞'; b.title = 'Squash'
-            b.style.cssText = `position:fixed;z-index:1500;border:0;background:none;font-size:28px;cursor:crosshair;` +
-                `left:${10 + Math.random() * 80}vw;top:${15 + Math.random() * 70}vh`
-            b.onclick = () => { score++; tick(); b.textContent = '💥'; b.disabled = true; setTimeout(() => b.remove(), 250) }
-            document.body.appendChild(b)
-            setTimeout(() => b.remove(), 1100)
-        }, 550)
-        const clock = setInterval(() => {
-            if (--left > 0) return tick()
-            clearInterval(spawn); clearInterval(clock); on = false
-            lead().textContent = score >= 15 ? `${score} bugs! Hired as lead analyst. 🏆`
-                : score >= 7 ? `${score} bugs. Not bad, junior analyst.` : `${score} bugs… the page is still missing, though.`
-            setTimeout(() => lead().textContent = old, 5000)
-        }, 1000)
+    // Hold the middle digit for two seconds. Delegated: Vue re-renders the content after this runs.
+    const $ = id => document.getElementById(id)
+    let hold = null, game = false
+
+    document.addEventListener('pointerdown', e => {
+        if (game || !e.target.closest || !e.target.closest('#nf-zero')) return
+        e.preventDefault()
+        $('nf-zero').classList.add('is-pressing')
+        hold = setTimeout(() => { $('nf-zero').classList.replace('is-pressing', 'is-hatched'); game = true; start() }, 2000)
     })
+    const release = () => { clearTimeout(hold); const z = $('nf-zero'); if (z) z.classList.remove('is-pressing') }
+    document.addEventListener('pointerup', release)
+    document.addEventListener('pointercancel', release)
+
+    function start() {
+        const cv = $('nf-board'), g = cv.getContext('2d'), hud = $('nf-hud')
+        const css = getComputedStyle(document.body)
+        const accent = css.getPropertyValue('--fi-accent').trim() || '#1f3763'
+        const grid = css.getPropertyValue('--bs-border-color-translucent').trim() || 'rgba(0,0,0,.08)'
+        const S = 24
+        let W, H
+        const fit = () => { cv.width = innerWidth; cv.height = innerHeight; W = Math.floor(cv.width / S); H = Math.floor(cv.height / S) }
+        fit()
+        const cx = W >> 1, cy = H >> 1
+        let snake = [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }]
+        let dir = { x: 1, y: 0 }, next = dir, food, score = 0, speed = 120, timer
+        const best = +(localStorage.getItem('fi-nf-best') || 0)
+        const place = () => { do { food = { x: Math.random() * W | 0, y: Math.random() * H | 0 } } while (snake.some(p => p.x === food.x && p.y === food.y)) }
+        const show = msg => hud.textContent = msg || `Score ${score} · best ${Math.max(best, score)} · arrows to move, Esc to stop`
+        place(); show(); cv.classList.add('is-on')
+
+        const onResize = () => { fit(); if (food.x >= W || food.y >= H) place(); if (snake.some(p => p.x >= W || p.y >= H)) stop('The board shrank under the snake.') }
+        const keys = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
+        const onKey = e => {
+            if (e.key === 'Escape') return stop('Back to the missing page.')
+            const k = keys[e.key]; if (!k) return
+            e.preventDefault()
+            if (k[0] !== -dir.x || k[1] !== -dir.y) next = { x: k[0], y: k[1] }
+        }
+        addEventListener('keydown', onKey)
+        addEventListener('resize', onResize)
+
+        const cell = (x, y, pad, r) => { g.beginPath(); g.roundRect(x * S + pad, y * S + pad, S - pad * 2, S - pad * 2, r); g.fill() }
+        function draw() {
+            g.clearRect(0, 0, cv.width, cv.height)
+            g.strokeStyle = grid; g.lineWidth = 1
+            for (let x = 0; x <= W; x++) { g.beginPath(); g.moveTo(x * S + .5, 0); g.lineTo(x * S + .5, H * S); g.stroke() }
+            for (let y = 0; y <= H; y++) { g.beginPath(); g.moveTo(0, y * S + .5); g.lineTo(W * S, y * S + .5); g.stroke() }
+            g.fillStyle = 'rgba(220,53,69,.85)'; cell(food.x, food.y, 6, 6)
+            g.fillStyle = accent
+            snake.forEach((p, i) => { g.globalAlpha = Math.max(.3, .9 - i * .02); cell(p.x, p.y, 2, 6) })
+            g.globalAlpha = 1
+        }
+        function step() {
+            dir = next
+            const h = { x: snake[0].x + dir.x, y: snake[0].y + dir.y }
+            if (h.x < 0 || h.y < 0 || h.x >= W || h.y >= H || snake.some(p => p.x === h.x && p.y === h.y))
+                return stop(`Game over: ${score}. ${score > best ? 'New record! 🏆' : 'The page is still missing, though.'}`)
+            snake.unshift(h)
+            if (h.x === food.x && h.y === food.y) { score++; place(); show(); speed = Math.max(60, speed - 3) } else snake.pop()
+            draw(); timer = setTimeout(step, speed)
+        }
+        function stop(msg) {
+            clearTimeout(timer); removeEventListener('keydown', onKey); removeEventListener('resize', onResize)
+            if (score > best) localStorage.setItem('fi-nf-best', score)
+            cv.classList.remove('is-on'); show(msg)
+            setTimeout(() => { g.clearRect(0, 0, cv.width, cv.height); hud.textContent = ''; $('nf-zero').classList.remove('is-hatched'); game = false }, 4000)
+        }
+        draw(); timer = setTimeout(step, 400)
+    }
 })()
 </script>
 {% endblock %}
