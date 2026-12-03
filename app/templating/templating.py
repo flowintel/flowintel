@@ -1547,13 +1547,49 @@ def repository_entries(rid):
     return _annotate_local_grouped([e.to_json() for e in entries]), 200
 
 
+# Format of a template file in a repository: the same JSON as the "Download" of a template
+# (Case_Template.download / Task_Template.download), shown in the repositories page.
+_EXAMPLE_TASK_TEMPLATE = {
+    "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx",
+    "title": "Collect the logs",
+    "description": "Gather the logs of the affected hosts.",
+    "time_required": "2h",
+    "version": 1,
+    "creation_date": "2026-01-01 10:00",
+    "notes": [{"note": "List of the hosts to check: ...", "template_uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx", "creation_date": "2026-01-01 10:00"}],
+    "subtasks": [{"description": "Export the firewall logs"}, {"description": "Export the proxy logs"}],
+    "urls_tools": [{"name": "https://example.org/log-collector"}],
+    "tags": ["tlp:amber"],
+    "clusters": [{"name": "Phishing", "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx", "version": 1,
+                  "description": "...", "meta": "{}", "tag": "misp-galaxy:mitre-attack-pattern=\"Phishing - T1566\""}],
+    "custom_tags": [{"name": "forensics", "color": "#1f3763", "icon": "fa-solid fa-magnifying-glass", "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx"}],
+}
+
+_EXAMPLE_CASE_TEMPLATE = {
+    "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx",
+    "title": "Phishing investigation",
+    "description": "Steps to handle a reported phishing email.",
+    "time_required": "1d",
+    "notes": "Markdown notes of the case.",
+    "version": 1,
+    "creation_date": "2026-01-01 10:00",
+    "tags": ["tlp:amber"],
+    "clusters": [],
+    "custom_tags": [],
+    "tasks_template": [_EXAMPLE_TASK_TEMPLATE],
+}
+
+
 @templating_blueprint.route("/repositories", methods=['GET'])
 @login_required
 @template_editor_required
 def repositories_index():
     """View all template repositories"""
     manifest_json = json.dumps(current_app.config.get("REPOSITORY_MANIFEST", {}), indent=4)
-    return render_template("templating/repositories.html", manifest_json=manifest_json)
+    case_template_json = json.dumps(_EXAMPLE_CASE_TEMPLATE, indent=4)
+    task_template_json = json.dumps(_EXAMPLE_TASK_TEMPLATE, indent=4)
+    return render_template("templating/repositories.html", manifest_json=manifest_json,
+                           case_template_json=case_template_json, task_template_json=task_template_json)
 
 
 @templating_blueprint.route("/repositories/scan", methods=['GET'])

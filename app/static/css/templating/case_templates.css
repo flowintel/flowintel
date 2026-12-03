@@ -36,13 +36,6 @@
 .ctt-item .task-drag-handle { cursor: grab; }
 .ntl-desc { white-space: pre-wrap; }
 
-/* note template view: editor + live preview side by side */
-.ntv-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-
-@media (max-width: 900px) { .ntv-split { grid-template-columns: minmax(0, 1fr); } }
-.ntv-split .note-editor, .ntv-split .markdown-render { width: auto; margin: 0; padding: 10px; background: var(--bs-body-bg);
-    border: 1px solid var(--bs-border-color); border-radius: 10px; }
-
 /* skeletons fill the page while it loads (not just a few lines) */
 .lo-page { min-height: calc(100vh - 240px); max-height: calc(100vh - 240px); overflow: hidden; }
 .lo-page--section { min-height: 60vh; max-height: 60vh; }

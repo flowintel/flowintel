@@ -7,10 +7,10 @@
 {% block head %}
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/loading_overlay.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-editor.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
-<script src="{{ url_for('static',filename='js/vendor/codemirror.js') }}"></script>
 <script src="{{ url_for('static',filename='js/note_variable_completions.js') }}"></script>
 
 {{ super() }}
@@ -103,13 +103,7 @@
                 <div v-if="!is_editing" class="markdown-render-result">
                     <smart_render :code="note_editor_render" language="markdown" :simple="true"></smart_render>
                 </div>
-                <div v-else class="ntv-split">
-                    <div class="note-editor" id="editor"></div>
-                    <div class="markdown-render">
-                        <span class="ct-tab-sub mb-2 d-block"><i class="fa-solid fa-eye"></i>Preview</span>
-                        <smart_render :code="note_editor_render" language="markdown" :simple="true"></smart_render>
-                    </div>
-                </div>
+                <smart_editor v-else v-model="note_editor_render" mode="markdown" placeholder="Write the note template content…" :show-line-numbers="true"></smart_editor>
             </div>
         </div>
     </div>
@@ -133,39 +127,22 @@
         import {display_toast, message_list} from '/static/js/toaster.js'
         import loading_overlay from '/static/js/components/loading_overlay.js'
         import smart_render from '/static/js/components/smart-render.js'
-        const { EditorView, basicSetup, languages } = window.CodeMirrorBundle;
+        import smart_editor from '/static/js/components/smart-editor.js'
         
         createApp({
             delimiters: ['[[', ']]'],
             components: { loading_overlay,
-                smart_render
+                smart_render, smart_editor
             },
             setup() {
                 const note_template = ref(null)
 
-                let editor
                 const note_editor_render = ref("")
 
                 const is_editing = ref(false)
                 const editing_header = ref(false)
                 const temp_title = ref('')
                 const temp_description = ref('')
-
-                async function prepare_editor(default_content){
-                    await nextTick()
-                    const targetElement = document.getElementById('editor')
-                    if(targetElement && targetElement.innerHTML === ""){
-                            editor = new EditorView({
-                                doc: default_content,
-                                extensions: [basicSetup, languages.markdown(), ...(window.FlowintelVarComplete ? [FlowintelVarComplete.extension()] : []), EditorView.updateListener.of((v) => {
-                                    if (v.docChanged) {
-                                        note_editor_render.value = editor.state.doc.toString()
-                                    }
-                                })],
-                                parent: targetElement
-                            })
-                    }
-                }
 
                 async function fetchNoteTemplate() {
                     note_template.value = null
@@ -175,7 +152,6 @@
                     note_editor_render.value = note_template.value.content
                     if(!note_editor_render.value){
                         is_editing.value = true
-                        prepare_editor("\n\n")
                     }
                 }
 
@@ -196,7 +172,6 @@
 
                 async function edit() {
                     is_editing.value = true
-                    prepare_editor(note_editor_render.value)
                 }
                 
                 function edit_header() {

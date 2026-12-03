@@ -21,6 +21,8 @@
         {{ header_search('Search by name or URL') }}
         {{ header_link('Scan', icon='fa-solid fa-magnifying-glass-location', title='Scan modules/repositories for cloned repositories', attrs='@click="scanRepositories"') }}
         {{ header_link('manifest.json', icon='fa-solid fa-file-code', title='What does manifest.json look like?', attrs='data-bs-toggle="modal" data-bs-target="#manifestModal"') }}
+        {{ header_link('Case template', icon='fa-solid fa-file-code', title='What does a case template file look like?', attrs='data-bs-toggle="modal" data-bs-target="#caseTemplateFormatModal"') }}
+        {{ header_link('Task template', icon='fa-solid fa-file-code', title='What does a task template file look like?', attrs='data-bs-toggle="modal" data-bs-target="#taskTemplateFormatModal"') }}
         {{ header_button('New repository', title='Add a repository', attrs='data-bs-toggle="modal" data-bs-target="#repoFormModal" @click="openAdd"') }}
     {% endif %}
 {% endcall %}
@@ -429,20 +431,21 @@
             <div class="modal-header">
                 <span class="fi-modal-icon"><i class="fa-solid fa-eye"></i></span>
                 <div class="fi-modal-heading">
-                    <h1 class="modal-title"><span id="viewEntryModal-title">Remote template</span></h1>
+                    <h1 class="modal-title">[[ view_entry.title ]]</h1>
                     <div class="fi-modal-sub">The raw JSON of the template in the repository</div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-0">
-                <div id="viewEntryModal-spinner" class="text-center py-5">
+                <div v-if="view_entry.loading" class="text-center py-5">
                     <div class="spinner-border text-primary" role="status">
                         <span class="visually-hidden">Loading…</span>
                     </div>
                 </div>
-                <div id="viewEntryModal-error" class="d-none alert alert-danger m-3"></div>
-                <pre id="viewEntryModal-pre"
-                     class="d-none m-0 p-4 rp-raw"></pre>
+                <div v-else-if="view_entry.error" class="alert alert-danger m-3">[[ view_entry.error ]]</div>
+                <div v-else-if="view_entry.json" class="p-3">
+                    <smart_render :code="view_entry.json" language="json" :simple="true"></smart_render>
+                </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
@@ -475,6 +478,48 @@
         </div>
     </div>
 </div>
+<div class="modal fade fi-modal" id="caseTemplateFormatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="fi-modal-icon"><i class="fa-solid fa-file-code"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">Case template</h1>
+                    <div class="fi-modal-sub">The format of a case template file</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">One <code>.json</code> file per case template, in a <code>cases/</code> folder of the repository. It is the same JSON as the <strong>Download</strong> button of a case template; its tasks are in <code>tasks_template</code>.</p>
+                <smart_render :code="case_template_json_str" language="json" :simple="true"></smart_render>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade fi-modal" id="taskTemplateFormatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="fi-modal-icon"><i class="fa-solid fa-file-code"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">Task template</h1>
+                    <div class="fi-modal-sub">The format of a task template file</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">One <code>.json</code> file per task template, in a <code>tasks/</code> folder of the repository. It is the same JSON as a task in the <code>tasks_template</code> list of a case template.</p>
+                <smart_render :code="task_template_json_str" language="json" :simple="true"></smart_render>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block script %}
@@ -492,6 +537,8 @@
         },
         setup() {
             const manifest_json_str = {{ manifest_json | tojson }}
+            const case_template_json_str = {{ case_template_json | tojson }}
+            const task_template_json_str = {{ task_template_json | tojson }}
             const repos       = ref([])
             const loading     = ref(true)
             const saving      = ref(false)
@@ -754,36 +801,19 @@
                 }
             }
 
+            const view_entry = ref({ title: '', loading: false, error: '', json: '' })
             async function viewEntry(tpl, repo) {
-                const titleEl   = document.getElementById('viewEntryModal-title')
-                const spinnerEl = document.getElementById('viewEntryModal-spinner')
-                const errorEl   = document.getElementById('viewEntryModal-error')
-                const preEl     = document.getElementById('viewEntryModal-pre')
-                titleEl.textContent = tpl.title || 'Remote template'
-                spinnerEl.classList.remove('d-none')
-                errorEl.classList.add('d-none')
-                preEl.classList.add('d-none')
-                preEl.textContent = ''
-
-                const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('viewEntryModal'))
-                modal.show()
-
+                view_entry.value = { title: tpl.title || 'Remote template', loading: true, error: '', json: '' }
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('viewEntryModal')).show()
                 try {
                     const res  = await fetch(`/templating/repositories/${repo.id}/entries/${tpl.id}/raw`)
                     const data = await res.json()
-                    spinnerEl.classList.add('d-none')
-                    if (!res.ok || data.toast_class === 'danger-subtle') {
-                        errorEl.textContent = data.message || 'Failed to load template.'
-                        errorEl.classList.remove('d-none')
-                    } else {
-                        preEl.textContent = JSON.stringify(data, null, 2)
-                        preEl.classList.remove('d-none')
-                    }
+                    if (!res.ok || data.toast_class === 'danger-subtle') view_entry.value.error = data.message || 'Failed to load template.'
+                    else view_entry.value.json = JSON.stringify(data, null, 2)
                 } catch (e) {
-                    spinnerEl.classList.add('d-none')
-                    errorEl.textContent = 'Network error: ' + e
-                    errorEl.classList.remove('d-none')
+                    view_entry.value.error = 'Network error: ' + e
                 }
+                view_entry.value.loading = false
             }
 
             function cellHtml(val) {
@@ -964,7 +994,7 @@
 
             return {
                 message_list,
-                manifest_json_str,
+                manifest_json_str, case_template_json_str, task_template_json_str, view_entry,
                 repos, filtered, loading, saving,
                 form, editTarget,
                 connectivity, refreshing, expanded,
