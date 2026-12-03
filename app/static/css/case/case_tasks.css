@@ -465,6 +465,12 @@ body.ct-col-resizing, body.ct-col-resizing * { cursor: col-resize !important; us
     grid-template-columns: 22px 52px minmax(110px, 1fr) var(--ct-w-status, 175px) var(--ct-w-tags, 280px) var(--ct-w-users, 200px)
         var(--ct-w-deadline, 155px) var(--ct-w-content, 215px) var(--ct-w-modified, 140px) 212px; }
 .ct-trow .cl-counts { flex-wrap: nowrap; }
+/* medium widths: title, status, assignees, deadline, actions (the title keeps the room left) */
+@media (max-width: 1400px) {
+    .ct-thead, .ct-trow { grid-template-columns: 22px 48px minmax(140px, 1fr) var(--ct-w-status, 150px) var(--ct-w-users, 160px) var(--ct-w-deadline, 140px) 212px; }
+    .ct-hide-md { display: none !important; }
+}
+/* below 992px the page shows the cards instead (case_view.html, shown_task_view) */
 
 /* Tasks folded: only the title bar is left */
 .ct-section.is-folded { min-height: 0 !important; }
