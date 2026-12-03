@@ -8,6 +8,11 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/theme-bridge.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-editor.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/connectors.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
 <script src="{{ url_for('static',filename='js/vendor/Sortable.min.js') }}"></script>
 <script>
     {% set can_manage_templates = current_user.is_admin() or current_user.is_template_editor() %}
@@ -29,184 +34,190 @@
                     [[case_template.title]]
                 </h1>
                 <div class="case-badges">
-                    <span class="case-visibility-badge" title="Template">
+                    <span class="case-visibility-badge" title="Case template">
                         <i class="fa-solid fa-file-lines"></i>
                     </span>
+                    <span v-if="case_template.version" class="ctl-version" title="Version">v[[ case_template.version ]]</span>
                 </div>
             </div>
-            <div class="case-header-actions" style="display:flex; gap:8px; align-items:center;">
-                <div class="dropdown" style="float:right;">
-                    <button class="btn btn-outline-primary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                        Actions
-                    </button>
-                    <ul class="dropdown-menu">
-                        <li>
-                            <a class="dropdown-item" href="/templating/case/{{case_id}}/download" type="button" title="Download the case in json">
-                                <span class="btn btn-primary btn-sm"><i class="fa-solid fa-download"></i></span> Download
-                            </a>
-                        </li>
-                        {% if can_manage_templates %}
-                            <li>
-                                <a class="dropdown-item" href="/templating/edit_case/{{case_id}}" type="button" title="Edit the case template">
-                                    <span class="btn btn-secondary btn-sm"><i class="fa-solid fa-pen-to-square"></i></span> Edit
-                                </a>
-                            </li>
-                        {% endif %}
-                        <li>
-                            <button type="button" class="dropdown-item" title="Create a case from this template" data-bs-toggle="modal" data-bs-target="#fork_case_modal">
-                                <span class="btn btn-primary btn-sm"><i class="fa-solid fa-file"></i></span> Create case
-                            </button>
-                        </li>
-                        {% if can_manage_templates %}
-                            <li>
-                                <button type="button" class="dropdown-item" title="Delete the case" data-bs-toggle="modal" data-bs-target="#delete_case_modal">
-                                    <span class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i></span> Delete
-                                </button>
-                            </li>
-                        {% endif %}
-                    </ul>
-                </div>
+            <div class="case-header-actions ctv-actions">
+                <button type="button" class="btn btn-primary btn-sm" title="Create a case from this template" data-bs-toggle="modal" data-bs-target="#fork_case_modal">
+                    <i class="fa-solid fa-folder-plus me-1"></i> Create case
+                </button>
+                <a class="btn btn-outline-primary btn-sm" href="/templating/case/{{case_id}}/download" title="Download the case template in json">
+                    <i class="fa-solid fa-download me-1"></i> Download
+                </a>
+                {% if can_manage_templates %}
+                <a class="btn btn-outline-primary btn-sm" href="/templating/edit_case/{{case_id}}" title="Edit the case template">
+                    <i class="fa-solid fa-pen-to-square me-1"></i> Edit
+                </a>
+                <button type="button" class="btn btn-sm fi-btn-danger" title="Delete the case template" data-bs-toggle="modal" data-bs-target="#delete_case_modal">
+                    <i class="fa-solid fa-trash me-1"></i> Delete the template
+                </button>
+                {% endif %}
             </div>
         </div>
 
-        <div class="mb-3">
-            <div class="case-meta-grid">
-                <div class="case-meta-item" v-if="case_template.creation_date" :title="'Created: ' + case_template.creation_date">
-                    <i class="fa-solid fa-calendar-plus fa-fw"></i>
-                    <span class="meta-label">Created</span>
-                    <span class="meta-value">[[ dayjs.utc(case_template.creation_date).fromNow() ]]</span>
-                </div>
-                <div class="case-meta-item" v-if="case_template.last_modif" :title="'Modified: ' + case_template.last_modif">
-                    <i class="fa-solid fa-clock-rotate-left fa-fw"></i>
-                    <span class="meta-label">Modified</span>
-                    <span class="meta-value">[[ dayjs.utc(case_template.last_modif).fromNow() ]]</span>
-                </div>
-                <div class="case-meta-item" v-if="case_template.time_required" style="text-align:center;">
-                    <i class="fa-solid fa-clock fa-fw"></i>
-                    <span class="meta-label">Time required</span>
-                    <span class="meta-value">[[case_template.time_required]]</span>
-                </div>
-                <div class="case-meta-item" v-if="case_template.uuid" :title="case_template.uuid">
-                    <i class="misp-icon misp-icon-attribute misp-simple fa-fw"></i>
-                    <span class="meta-label">UUID</span>
-                    <span class="meta-value" style="font-family: monospace; font-size: 0.8em;">[[case_template.uuid]]</span>
-                </div>
-                <div class="case-meta-item" v-if="case_template.version">
-                    <i class="fa-solid fa-code-branch fa-fw"></i>
-                    <span class="meta-label">Version</span>
-                    <span class="meta-value">v[[ case_template.version ]]</span>
-                </div>
+        <div class="case-meta-grid">
+            <div class="case-meta-item" v-if="case_template.creation_date" :title="'Created: ' + case_template.creation_date">
+                <i class="fa-solid fa-calendar-plus fa-fw"></i>
+                <span class="meta-label">Created</span>
+                <span class="meta-value">[[ dayjs.utc(case_template.creation_date).fromNow() ]]</span>
+            </div>
+            <div class="case-meta-item" v-if="case_template.last_modif" :title="'Modified: ' + case_template.last_modif">
+                <i class="fa-solid fa-clock-rotate-left fa-fw"></i>
+                <span class="meta-label">Modified</span>
+                <span class="meta-value">[[ dayjs.utc(case_template.last_modif).fromNow() ]]</span>
+            </div>
+            <div class="case-meta-item">
+                <i class="fa-solid fa-list-check fa-fw"></i>
+                <span class="meta-label">Tasks</span>
+                <span class="meta-value">[[ tasks_list ? tasks_list.length : '…' ]]</span>
+            </div>
+            <div class="case-meta-item" v-if="case_template.time_required">
+                <i class="fa-solid fa-clock fa-fw"></i>
+                <span class="meta-label">Time required</span>
+                <span class="meta-value">[[case_template.time_required]]</span>
+            </div>
+            <div class="case-meta-item" v-if="case_template.uuid" :title="case_template.uuid">
+                <i class="misp-icon misp-icon-attribute misp-simple fa-fw"></i>
+                <span class="meta-label">UUID</span>
+                <span class="meta-value" style="font-family: monospace; font-size: 0.8em;">[[case_template.uuid]]</span>
+            </div>
+            <div class="case-meta-item" v-if="case_template.version">
+                <i class="fa-solid fa-code-branch fa-fw"></i>
+                <span class="meta-label">Version</span>
+                <span class="meta-value">v[[ case_template.version ]]</span>
             </div>
         </div>
 
         <div v-if="case_template.description" class="case-description-section">
-            <button class="btn btn-link btn-sm case-description-toggle" type="button" 
-                    data-bs-toggle="collapse" data-bs-target="#collapseDescription" 
-                    aria-expanded="true" aria-controls="collapseDescription">
+            <button class="btn btn-link btn-sm case-description-toggle" type="button"
+                    @click="showDescription = !showDescription" :aria-expanded="showDescription">
                 <i class="fa-solid fa-chevron-down"></i> Description
             </button>
-            <div class="collapse show" id="collapseDescription">
+            <div v-if="showDescription">
                 <smart_render :code="case_template.description" language="markdown" :simple="true"></smart_render>
             </div>
         </div>
     </div>
-    
 
-    <!-- Modal delete case -->
-    <div class="modal fade" id="delete_case_modal" tabindex="-1" aria-labelledby="delete_case_modal" aria-hidden="true">
+    <!-- Modal delete case template -->
+    <div class="modal fade fi-modal" id="delete_case_modal" tabindex="-1" aria-labelledby="delete_case_modal_label" aria-hidden="true">
         <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="delete_case_modal">Delete '[[case_template.title]]' ?</h1>
+                    <span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-trash"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="delete_case_modal_label">Delete '[[case_template.title]]'?</h1>
+                        <div class="fi-modal-sub">The case template is removed. Cases already created from it stay. This cannot be undone.</div>
+                    </div>
                     <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button class="btn btn-danger" @click="delete_case({{case_id}})"><i class="fa-solid fa-trash"></i> Confirm</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-danger" @click="delete_case({{case_id}})"><i class="fa-solid fa-trash me-1"></i> Delete</button>
                 </div>
             </div>
         </div>
     </div>
-    <!-- Modal fork case -->
-    <div class="modal fade" id="fork_case_modal" tabindex="-1" aria-labelledby="fork_case_modal" aria-hidden="true">
-        <div class="modal-dialog modal-sm">
+    <!-- Modal create a case from the template -->
+    <div class="modal fade fi-modal" id="fork_case_modal" tabindex="-1" aria-labelledby="fork_case_modal_label" aria-hidden="true">
+        <div class="modal-dialog">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="fork_case_modal">Create a case from '[[case_template.title]]'</h1>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-folder-plus"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="fork_case_modal_label">Create a case</h1>
+                        <div class="fi-modal-sub">A new case with the tasks of '[[case_template.title]]'</div>
+                    </div>
                     <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <input id="case_title_fork" placeholder="Case title"/>
-                    <div id="collapseForkBody"></div>
+                    <label class="fi-label" for="case_title_fork">Case title</label>
+                    <input id="case_title_fork" class="form-control" placeholder="e.g. Phishing campaign - December" @keydown.enter="fork_case(case_template.id)"/>
+                    <div id="collapseForkBody" class="small mt-1"></div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button class="btn btn-primary" @click="fork_case(case_template.id)"><i class="fa-solid fa-check"></i> Confirm</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button class="btn btn-primary" @click="fork_case(case_template.id)"><i class="fa-solid fa-plus me-1"></i> Create</button>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="case-core-style mt-4" id="case-main-nav">
-        <button class="btn btn-outline-primary btn-sm" type="button" data-bs-toggle="collapse" 
-                data-bs-target="#collapseTags" aria-expanded="true" aria-controls="collapseTags"
-                style="float: right;">
-            <i class="fa-solid fa-chevron-up"></i>
+    <div class="case-core-style mt-4 ctv-tabs-wrap" id="case-main-nav">
+        <button type="button" class="fi-fold-btn" @click="main_fold = !main_fold" :aria-expanded="!main_fold" :title="main_fold ? 'Show' : 'Fold'">
+            <i class="fa-solid fa-chevron-down"></i>
         </button>
-        <ul class="nav nav-tabs" style="margin-bottom: 10px;">
+        <ul class="nav nav-tabs ct-tabs">
             <li class="nav-item">
-                <button class="nav-link active" id="tab-main" aria-current="page" @click="active_tab('main')" style="min-width: 100px;">
-                    <i class="fa-solid fa-house fa-sm me-1"></i>
+                <button :class="['nav-link', { active: selected_tab == 'main' }]" id="tab-main" @click="active_tab('main')">
+                    <i class="fa-solid fa-house fa-sm me-1"></i><span class="section-title">Home</span>
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link" id="tab-note" @click="active_tab('note')">
-                    <i class="fa-solid fa-note-sticky fa-sm me-1"></i><span class="section-title fs-6">Notes</span>
+                <button :class="['nav-link', { active: selected_tab == 'note' }]" id="tab-note" @click="active_tab('note')">
+                    <i class="fa-solid fa-note-sticky fa-sm me-1"></i><span class="section-title">Notes</span>
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link" id="tab-connectors" @click="active_tab('connectors')">
-                    <i class="fa-solid fa-plug fa-sm me-1"></i>
-                    <span class="section-title fs-6">Connectors </span>
-                    <span class="badge text-bg-secondary d-none" id="id-nb-connectors">[[case_template_connectors_list.length]]</span>
+                <button :class="['nav-link', { active: selected_tab == 'connectors' }]" id="tab-connectors" @click="active_tab('connectors')">
+                    <i class="fa-solid fa-plug fa-sm me-1"></i><span class="section-title">Connectors</span>
+                    <span v-if="case_template_connectors_list.length" class="ct-section-badge ms-1">[[case_template_connectors_list.length]]</span>
                 </button>
             </li>
             <li class="nav-item">
-                <button class="nav-link" id="tab-info" @click="active_tab('info')">
-                    <i class="fa-solid fa-circle-info fa-sm me-1"></i><span class="section-title fs-6">Info</span>
+                <button :class="['nav-link', { active: selected_tab == 'info' }]" id="tab-info" @click="active_tab('info')">
+                    <i class="fa-solid fa-circle-info fa-sm me-1"></i><span class="section-title">Info</span>
                 </button>
             </li>
         </ul>
 
-        <hr class="fading-line-2">
-
-        <div class="collapse show" id="collapseTags">
+        <div v-show="!main_fold" class="ctv-panel" id="collapseTags">
             <template v-if="selected_tab == 'main'">
                 <div class="row">
-                    <div class="col-6">
+                    <div class="col-lg-6">
                         <tags_edition :current_case="case_template" :type_object="'case_template'" :can_edit="{{ 'true' if can_manage_templates else 'false' }}"></tags_edition>
                     </div>
                 </div>
             </template>
             <template v-else-if="selected_tab == 'note'">
-                <div v-if="case_template.notes">
+                <div v-if="case_template.notes" class="ct-note" :class="{ 'is-editing': edit_mode }">
                     <template v-if="edit_mode && {{ 'true' if can_manage_templates else 'false' }}">
-                        <button class="btn btn-primary mb-2" @click="save_note_case()">Save</button>
-                        <smart_editor v-model="note_editor_render" mode="markdown"></smart_editor>
+                        <div class="ct-note-head">
+                            <span class="ct-note-state"><i class="fa-solid fa-pen me-1"></i>Editing</span>
+                            <div class="ct-note-actions">
+                                <button class="btn btn-outline-secondary btn-sm" @click="edit_mode = false">Cancel</button>
+                                <button class="btn btn-primary btn-sm" @click="save_note_case()"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+                            </div>
+                        </div>
+                        <div class="ct-note-body"><smart_editor v-model="note_editor_render" mode="markdown"></smart_editor></div>
                     </template>
                     <template v-else>
                         {% if can_manage_templates %}
-                            <button class="btn btn-primary btn-sm mb-2" @click="edit_note()">Edit</button>
+                        <div class="ct-note-head">
+                            <div class="ct-note-actions ct-note-actions--left">
+                                <button class="ct-icon-btn ct-act ct-act--edit" @click="edit_note()" title="Edit the notes"><i class="fa-solid fa-pen"></i></button>
+                            </div>
+                        </div>
                         {% endif %}
-                        <smart_render :code="case_template.notes" language="markdown"></smart_render>
+                        <div class="ct-note-body"><smart_render :code="case_template.notes" language="markdown"></smart_render></div>
                     </template>
                 </div>
                 <template v-else>
                     {% if can_manage_templates %}
-                        <button class="btn btn-primary mb-2" @click="save_note_case()">Save</button>
-                        <smart_editor v-model="note_editor_render" mode="markdown"></smart_editor>
+                    <div class="ct-note is-editing">
+                        <div class="ct-note-head">
+                            <span class="ct-note-state"><i class="fa-solid fa-pen me-1"></i>New note</span>
+                            <div class="ct-note-actions">
+                                <button class="btn btn-primary btn-sm" @click="save_note_case()"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+                            </div>
+                        </div>
+                        <div class="ct-note-body"><smart_editor v-model="note_editor_render" mode="markdown"></smart_editor></div>
+                    </div>
                     {% else %}
-                        <i>No notes</i>
+                    <empty_state icon="fa-solid fa-note-sticky" title="No notes yet" hint="This case template has no notes."></empty_state>
                     {% endif %}
                 </template>
             </template>
@@ -224,57 +235,64 @@
             </template>
 
             <template v-else-if="selected_tab == 'info'">
-                <div class="row">
-                    <div class="col-auto">
-                        <fieldset class="analyzer-select-case" style="text-align: center;">
-                            <legend class="analyzer-select-case"><i class="fa-solid fa-clock fa-sm me-1"></i><span class="section-title">Time required</span></legend>
-                            <i>[[case_template.time_required]]</i>
-                        </fieldset>
+                <div class="case-meta-grid">
+                    <div class="case-meta-item">
+                        <i class="fa-solid fa-clock fa-fw"></i>
+                        <span class="meta-label">Time required</span>
+                        <span class="meta-value">[[ case_template.time_required || '—' ]]</span>
                     </div>
                 </div>
             </template>
         </div>
     </div>
 
-    <hr class="fading-line-2 mt-4 mb-5">
-
-    <div class="case-core-style">
-        <div class="row align-items-center">
-            <div class="col-auto d-flex align-items-center">
+    <!-- Tasks -->
+    <div class="case-core-style ct-section mt-4" id="task-collapse">
+        <div class="ct-section-head">
+            <div class="ct-section-title">
                 <h5 class="mb-0"><i class="fa-solid fa-list-check me-2"></i>Tasks</h5>
+                <span class="ct-section-count" title="Task templates in this case template">[[ tasks_list ? tasks_list.length : 0 ]] [[ tasks_list && tasks_list.length === 1 ? 'task' : 'tasks' ]]</span>
                 {% if can_manage_templates %}
-                    <a href="/templating/case/{{case_id}}/add_task" class="btn btn-primary btn-sm ms-3" title="Add new task">
-                        <i class="fa-solid fa-plus fa-sm"></i>
+                <div class="ct-create ct-create--head btn-group" role="group" aria-label="Add tasks">
+                    <a href="/templating/case/{{case_id}}/add_task" class="btn btn-primary btn-sm" title="Add a task to the template">
+                        <i class="fa-solid fa-plus fa-sm me-1"></i> Add task
                     </a>
+                </div>
                 {% endif %}
+            </div>
+            <div class="ct-section-actions">
+                <button type="button" class="fi-fold-btn" @click="tasks_fold = !tasks_fold" :aria-expanded="!tasks_fold" :title="tasks_fold ? 'Show the tasks' : 'Fold the tasks'">
+                    <i class="fa-solid fa-chevron-down"></i>
+                </button>
             </div>
         </div>
 
-        <template v-if="tasks_list">
-            <div class="mt-3" id="list-container">
-                <template v-for="template, key in tasks_list" :key="template.id">
-                    <div :id="`template-${template.id}`" class="list-group" style="margin-bottom: 20px;">
+        <div v-show="!tasks_fold">
+            <template v-if="tasks_list">
+                <div class="mt-3" id="list-container">
+                    <div v-for="template, key in tasks_list" :key="template.id" :id="`template-${template.id}`">
                         <task_template :template="template" :key_loop="key" :templates_list="tasks_list" :task_in_case="true" :case_id="case_template.id"></task_template>
                     </div>
-                </template>
-            </div>
-        </template>
-        <loading_overlay v-else :loading="true" :empty="true" label="Loading tasks…">
-            <template #skeleton>
-                <div v-for="i in 3" :key="i" class="border rounded-4 p-3 mb-3">
-                    <div class="d-flex justify-content-between">
-                        <span class="lo-sk" :style="{ width: (50 - i * 5) + '%' }"></span>
-                        <span class="lo-sk lo-sk-sm" style="width:90px"></span>
-                    </div>
-                    <span class="lo-sk lo-sk-sm mt-2" style="width:75%"></span>
-                    <span class="lo-sk lo-sk-sm" style="width:55%"></span>
-                    <div class="d-flex gap-2 mt-3">
-                        <span class="lo-sk lo-sk-pill" style="width:70px"></span>
-                        <span class="lo-sk lo-sk-pill" style="width:90px"></span>
-                    </div>
                 </div>
+                <empty_state v-if="!tasks_list.length" icon="fa-solid fa-list-check" title="No task yet" hint="Add task templates: they become the tasks of every case created from this template.">
+                    {% if can_manage_templates %}
+                    <a href="/templating/case/{{case_id}}/add_task" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> Add task</a>
+                    {% endif %}
+                </empty_state>
             </template>
-        </loading_overlay>
+            <loading_overlay v-else :loading="true" :empty="true" label="Loading tasks…">
+                <template #skeleton>
+                    <div v-for="i in 3" :key="i" class="border rounded-4 p-3 mb-3">
+                        <div class="d-flex justify-content-between">
+                            <span class="lo-sk" :style="{ width: (50 - i * 5) + '%' }"></span>
+                            <span class="lo-sk lo-sk-sm" style="width:90px"></span>
+                        </div>
+                        <span class="lo-sk lo-sk-sm mt-2" style="width:75%"></span>
+                        <span class="lo-sk lo-sk-sm" style="width:55%"></span>
+                    </div>
+                </template>
+            </loading_overlay>
+        </div>
     </div>
 </template>
 <loading_overlay v-else :loading="true" :empty="true" label="Loading case template…">
@@ -304,6 +322,8 @@
         import {getTextColor, mapIcon} from '/static/js/utils.js'
         import smart_editor from '/static/js/components/smart-editor.js'
         import smart_render from '/static/js/components/smart-render.js'
+        import empty_state from '/static/js/components/empty_state.js'
+        import { use_fold } from '/static/js/components/fold.js'
 
         createApp({
             delimiters: ['[[', ']]'],
@@ -312,7 +332,8 @@
                 tags_edition,
                 templateconnectors,
                 smart_editor,
-                smart_render
+                smart_render,
+                empty_state
             },
             setup() {
                 const case_template = ref()
@@ -321,6 +342,10 @@
 
                 const note_editor_render = ref("")
                 const edit_mode = ref(false)
+
+                const showDescription = ref(true)
+                const main_fold = use_fold('case_template.main')
+                const tasks_fold = use_fold('case_template.tasks')
 
                 const case_template_connectors_list = ref([])
                 const all_connectors_list = ref([])
@@ -372,7 +397,7 @@
 
                 async function fork_case(case_id){
                     if(await fetch_case_title($("#case_title_fork").val())){
-                        $("#collapseForkBody").append(
+                        $("#collapseForkBody").empty().append(
                             $("<span>").text("Already exist").css("color", 'red')
                         )
                     }else{
@@ -396,46 +421,15 @@
                 }
 
                 async function active_tab(tab_name){
-                    if(tab_name == 'main'){
-                        selected_tab.value = 'main'
-                        if ( !document.getElementById("tab-main").classList.contains("active") ){
-                            document.getElementById("tab-main").classList.add("active")
-                            document.getElementById("tab-connectors").classList.remove("active")
-                            document.getElementById("tab-note").classList.remove("active")
-                            document.getElementById("tab-info").classList.remove("active")
-                        }
-                    }else if(tab_name == 'note'){
-                        let loc_tab = selected_tab.value
-                        
-                        selected_tab.value = 'note'
-                        if ( !document.getElementById("tab-note").classList.contains("active") ){
-                            document.getElementById("tab-note").classList.add("active")
-                            document.getElementById("tab-connectors").classList.remove("active")
-                            document.getElementById("tab-main").classList.remove("active")
-                            document.getElementById("tab-info").classList.remove("active")
-                        }
+                    let loc_tab = selected_tab.value
+                    selected_tab.value = tab_name
+                    main_fold.value = false
+                    if(tab_name == 'note'){
                         await nextTick()
                         if(!case_template.value.notes && loc_tab != 'note'){
                             note_editor_render.value = "\n\n"
                         }else{
                             note_editor_render.value = case_template.value.notes ?? ''
-                        }
-                    }else if(tab_name == 'connectors'){
-                        selected_tab.value = 'connectors'
-                        if ( !document.getElementById("tab-connectors").classList.contains("active") ){
-                            document.getElementById("tab-connectors").classList.add("active")
-                            document.getElementById("tab-main").classList.remove("active")
-                            document.getElementById("tab-note").classList.remove("active")
-                            document.getElementById("tab-info").classList.remove("active")
-                        }
-                        await nextTick()
-                    }else if(tab_name == 'info'){
-                        selected_tab.value = 'info'
-                        if ( !document.getElementById("tab-info").classList.contains("active") ){
-                            document.getElementById("tab-info").classList.add("active")
-                            document.getElementById("tab-main").classList.remove("active")
-                            document.getElementById("tab-note").classList.remove("active")
-                            document.getElementById("tab-connectors").classList.remove("active")
                         }
                     }
                 }
@@ -476,7 +470,7 @@
                     if ({{ 'true' if can_manage_templates else 'false' }}) {
                         const options = {
                             animation: 150,
-                            handle: '.list-group-item', // Only drag by header
+                            handle: '.task-drag-handle',
                             ghostClass: 'dragging-ghost',  // class applied to the clone while dragging
                             onEnd: async function(evt) {
                                 let task
@@ -532,7 +526,6 @@
                         new Sortable(document.getElementById('list-container'), options);
                     }
 
-                    $("#id-nb-connectors").removeClass("d-none")
                 })
                 
 
@@ -543,6 +536,9 @@
                     case_template_connectors_list,
                     all_connectors_list,
                     selected_tab,
+                    showDescription,
+                    main_fold,
+                    tasks_fold,
                     note_editor_render,
                     edit_mode,
 
