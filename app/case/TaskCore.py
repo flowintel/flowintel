@@ -597,6 +597,37 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         """Reopening a task must also authorize any parent case revival."""
         return self.can_reopen_case(CommonModel.get_case(task.case_id), current_user)
     
+    def allowed_status_ids(self, task, current_user):
+        """Statuses the user may move the task to (the current one excluded).
+        Same rules as getAvailableStatuses() in static/js/case/helpers.js, checked here so that a
+        drag and drop on the task board, or an API call, cannot skip the privileged case workflow."""
+        all_ids = [s.id for s in Status.query.all()]
+        case = CommonModel.get_case(task.case_id)
+        if not case or not case.privileged_case:
+            allowed = all_ids
+        else:
+            cfg = current_app.config
+            approver = self.can_edit_requested_task(current_user)
+            if task.status_id in (cfg['TASK_REQUESTED'], cfg['TASK_REJECTED'], cfg['TASK_REQUEST_REVIEW']) and not approver:
+                allowed = []
+            elif task.status_id == cfg['TASK_REQUESTED']:
+                allowed = [cfg['TASK_APPROVED'], cfg['TASK_REJECTED']]
+            elif task.status_id == cfg['TASK_REQUEST_REVIEW']:
+                allowed = [i for i in all_ids if i != cfg['TASK_REQUESTED']]
+            elif not approver:
+                allowed = [s.id for s in Status.query.filter(Status.name.in_(("Created", "Ongoing"))).all()] + [cfg['TASK_REQUEST_REVIEW']]
+            else:
+                allowed = all_ids
+        return [i for i in allowed if i != task.status_id]
+
+    def can_set_status(self, task, status_id, current_user):
+        """Whether the user may move the task to this status (see allowed_status_ids)."""
+        try:
+            status_id = int(status_id)
+        except (TypeError, ValueError):
+            return False
+        return status_id in self.allowed_status_ids(task, current_user)
+
     def is_task_restricted(self, task):
         """Check if task is in a restricted status (Requested, Rejected or Request Review) in a privileged case"""
         case = CommonModel.get_case(task.case_id)
@@ -943,6 +974,39 @@ class TaskCore(CommonAbstract, FilteringAbstract):
 
             tasks.append(final_task)
         return tasks
+
+
+    def get_task_board(self, case, user):
+        """Tasks of a case for the task board (one column per status), light: only what a card shows.
+        Each task carries the statuses the user may drop it on (allowed_status_ids), computed here
+        with the same rules as the status change routes, so the board only offers allowed moves."""
+        can_edit_case = not user.read_only() and (CommonModel.get_present_in_case(case.id, user) or user.is_admin())
+        tasks = Task.query.filter_by(case_id=case.id).order_by(Task.case_order_id.asc(), Task.id.asc()).all()
+        out = []
+        for task in tasks:
+            users, is_assigned = self.get_users_assign_task(task.id, user)
+            subtasks = Subtask.query.filter_by(task_id=task.id).all()
+            tags = Tags.query.join(Task_Tags, Task_Tags.tag_id == Tags.id).filter(Task_Tags.task_id == task.id).all()
+            custom_tags = Custom_Tags.query.join(Task_Custom_Tags, Task_Custom_Tags.custom_tag_id == Custom_Tags.id)\
+                .filter(Task_Custom_Tags.task_id == task.id).all()
+            out.append({
+                "id": task.id,
+                "title": task.title,
+                "status_id": task.status_id,
+                "completed": task.completed,
+                "case_order_id": task.case_order_id,
+                "deadline": task.deadline.strftime('%Y-%m-%d %H:%M') if task.deadline else None,
+                "nb_notes": task.nb_notes or 0,
+                "nb_files": task.files.count(),
+                "nb_subtasks": len(subtasks),
+                "nb_open_subtasks": sum(1 for s in subtasks if not s.completed),
+                "users": users,
+                "is_current_user_assigned": is_assigned,
+                "tags": [t.to_json() for t in tags],
+                "custom_tags": [c.to_json() for c in custom_tags],
+                "allowed_status_ids": self.allowed_status_ids(task, user) if can_edit_case else [],
+            })
+        return {"tasks": out, "can_edit": can_edit_case}
 
 
     def build_task_query(self, case_id, completed, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None):

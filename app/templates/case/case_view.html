@@ -11,6 +11,7 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/completion_details.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_board.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_picker.css') }}">
 <script src="{{ url_for('static',filename='js/vendor/codemirror.js') }}"></script>
@@ -982,7 +983,7 @@
 
     <!-- One bar: which tasks, find them, add some -->
     <div class="ct-toolbar" v-cloak>
-        <div class="cl-view ct-state" role="group" aria-label="Open or finished tasks">
+        <div v-if="task_view !== 'board'" class="cl-view ct-state" role="group" aria-label="Open or finished tasks">
             <button type="button" :class="{ 'is-active': is_open_cases }" @click="!is_open_cases && change_status_sort(true)" title="See open tasks">
                 <i class="fa-solid fa-folder-open fa-sm"></i> Open <span class="ct-pill">[[open_closed.open]]</span>
             </button>
@@ -991,7 +992,25 @@
             </button>
         </div>
 
-        <div class="ct-search">
+        <!-- Board: search and quick filters highlight the matching cards (nothing is hidden, the board can still be reordered), full screen -->
+        <div v-if="task_view === 'board'" class="tb-toolbar">
+            <div class="ct-search">
+                <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
+                <input autocomplete="off" v-model="board_filter.q" type="search" class="form-control form-control-sm" placeholder="Search task by title" />
+            </div>
+            <div class="cl-view" role="group" aria-label="Board filters">
+                <button type="button" :class="['tb-toggle', { 'is-active': board_filter.mine }]" @click="board_filter.mine = !board_filter.mine" title="Only the tasks assigned to me"><i class="fa-solid fa-user"></i> Mine</button>
+                <button type="button" :class="['tb-toggle', { 'is-active': board_filter.unassigned }]" @click="board_filter.unassigned = !board_filter.unassigned" title="Only the tasks nobody is assigned to"><i class="fa-solid fa-user-slash"></i> Unassigned</button>
+                <button type="button" :class="['tb-toggle', { 'is-active': board_filter.late }]" @click="board_filter.late = !board_filter.late" title="Only the tasks late or due within 2 days"><i class="fa-regular fa-clock"></i> Due soon</button>
+                <button type="button" :class="['tb-toggle', { 'is-active': board_filter.hide_done }]" @click="board_filter.hide_done = !board_filter.hide_done" title="Hide the Finished column"><i class="fa-solid fa-eye-slash"></i> Hide finished</button>
+            </div>
+            <button type="button" class="btn btn-outline-primary btn-sm" @click="toggle_board_fullscreen" :title="board_fullscreen ? 'Leave full screen (Esc)' : 'Show the tasks in full screen'">
+                <i :class="board_fullscreen ? 'fa-solid fa-compress' : 'fa-solid fa-expand'"></i> [[ board_fullscreen ? 'Exit' : 'Full screen' ]]
+            </button>
+            <span class="tb-hint" title="#1 is done first. Drag a card in its column, use its arrows, or click its number to type a position."><i class="fa-solid fa-arrow-down-1-9 me-1"></i>#1 = first to do</span>
+        </div>
+
+        <div v-if="task_view !== 'board'" class="ct-search">
             <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
             <input autocomplete="off" @input="onInput" type="search" class="form-control form-control-sm" placeholder='Search task by title' />
             <button type="button" class="btn btn-sm" :class="has_active_filters ? 'btn-filter-active' : 'btn-outline-primary'" data-bs-toggle="modal" data-bs-target="#modalFilter" :title="has_active_filters ? 'Filter applied - click to edit' : 'Filter tasks'">
@@ -1002,6 +1021,7 @@
         <div class="cl-view ct-view-switch" role="group" aria-label="Display">
             <button type="button" :class="{ 'is-active': task_view === 'cards' }" @click="set_task_view('cards')" title="Show the tasks as cards"><i class="fa-solid fa-grip"></i> Cards</button>
             <button type="button" :class="{ 'is-active': task_view === 'table' }" @click="set_task_view('table')" title="Show the tasks as a table"><i class="fa-solid fa-table-list"></i> Table</button>
+            <button type="button" :class="{ 'is-active': task_view === 'board' }" @click="set_task_view('board')" title="Show the tasks as a board, one column per status"><i class="fa-solid fa-table-columns"></i> Board</button>
         </div>
 
     </div>
@@ -1080,7 +1100,11 @@
                 </li>
             </ul>
 
-            <template v-if="tasks_tab == 'main'">
+            <template v-if="tasks_tab == 'main' && task_view === 'board'">
+                <task_board ref="task_board_ref" :case-id="cases_info.case.id" :status-info="status_info" :filter="board_filter"
+                            @open-task="open_task_from_board" @changed="on_board_changed"></task_board>
+            </template>
+            <template v-else-if="tasks_tab == 'main'">
                 <div v-if="task_view === 'table' && cases_info.tasks.length" class="ct-thead">
                     <span></span>
                     <span>#</span>
@@ -1174,6 +1198,7 @@
         const { createApp, ref, computed, nextTick, onMounted, watch, markRaw } = Vue
         import case_tasks from '/static/js/case/case_tasks.js'
         import empty_state from '/static/js/components/empty_state.js'
+        import task_board from '/static/js/components/task_board.js'
         import long_text from '/static/js/components/long_text.js'
         import hedgedoc_template from '/static/js/case/hedgedoc_template.js'
         import action_buttons from '/static/js/case/action_buttons.js'
@@ -1209,6 +1234,7 @@
                 case_links,
                 'app-pagination': Pagination,
                 case_tasks,
+                task_board,
                 empty_state,
                 long_text,
                 hedgedoc_template,
@@ -1261,11 +1287,11 @@
                 const timeline_view_mode = ref('')
                 const subtab_misp = ref('objects')
                 const tasks_tab = ref('main')
-                // Cards / Table display of the tasks, remembered per browser
+                // Cards / Table / Board display of the tasks, remembered per browser
                 // the URL (?task_view=table) wins over the choice saved in the browser
                 const task_view = ref((() => {
                     const from_url = url_get('task_view')
-                    if (from_url === 'cards' || from_url === 'table') return from_url
+                    if (['cards', 'table', 'board'].includes(from_url)) return from_url
                     try { return localStorage.getItem('fi-case-task-view') || 'cards' } catch (e) { return 'cards' }
                 })())
                 function set_task_view(v) {
@@ -1676,6 +1702,27 @@
                 const link_saving = ref(false)
                 const link_modal_open = ref(false)
 
+
+                // Task board: a card opens its task in the list; a move refreshes the counters and the list
+                const task_board_ref = ref(null)
+                const board_filter = ref({ q: '', mine: false, unassigned: false, late: false, hide_done: false })
+                const board_fullscreen = ref(false)
+                function toggle_board_fullscreen() {
+                    const section = document.getElementById('task-collapse')
+                    if (document.fullscreenElement) document.exitFullscreen()
+                    else section?.requestFullscreen?.()
+                }
+                document.addEventListener('fullscreenchange', () => { board_fullscreen.value = !!document.fullscreenElement })
+                async function open_task_from_board(task) {
+                    if (document.fullscreenElement) await document.exitFullscreen()
+                    set_task_view('cards')
+                    await nextTick()
+                    await calendar_navigate({ tab: 'main', task: task.id, completed: task.completed })
+                }
+                function on_board_changed() {
+                    fetch_open_closed()
+                    fetch_sorted_tasks()
+                }
 
                 async function fetch_open_closed(){
                     const res = await fetch("/case/get_open_close/"+cases_info.value.case.id)
@@ -2748,7 +2795,7 @@ async function autosave_case_note(){
                     timeline_view_mode,
                     subtab_misp,
                     tasks_tab,
-                    task_view, set_task_view, task_col_style, start_col_resize, reset_col_width,
+                    task_view, set_task_view, task_board_ref, open_task_from_board, on_board_changed, board_filter, board_fullscreen, toggle_board_fullscreen, task_col_style, start_col_resize, reset_col_width,
                     is_exporting,
                     nb_misp_objects,
                     nb_misp_attrs,

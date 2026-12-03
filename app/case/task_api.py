@@ -354,6 +354,9 @@ class ChangeStatus(Resource):
                     return {"message": "Task in restricted status can only be modified by Admin, Case Admin or Queue Admin"}, 403
                 try:
                     status_obj = CommonModel.get_status(request.json["status_id"])
+                    if status_obj and status_obj.id != task.status_id and not TaskModel.can_set_status(task, status_obj.id, current_user):
+                        flowintel_log("audit", 403, f"Change task status denied: '{status_obj.name}' not allowed from the current status", User=current_user.email, CaseId=task.case_id, TaskId=tid)
+                        return {"message": f"You cannot move this task to '{status_obj.name}'"}, 403
                     if status_obj and status_obj.name == "Finished" and not TaskModel.can_complete_task(task, current_user):
                         flowintel_log("audit", 403, "Change task status denied: Final review requires an approver", User=current_user.email, CaseId=task.case_id, TaskId=tid)
                         return {"message": "Only Admin, Case Admin or Queue Admin can complete privileged tasks"}, 403
