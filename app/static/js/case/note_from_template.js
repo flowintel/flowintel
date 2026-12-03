@@ -585,15 +585,19 @@ export default {
                 <i class="fa-solid fa-minus"></i> Remove
             </button>
 
-            <div class="modal fade" id="remove_note_template_modal" tabindex="-1" aria-labelledby="remove_note_template_modal" aria-hidden="true">
+            <div class="modal fade fi-modal" id="remove_note_template_modal" tabindex="-1" aria-labelledby="remove_note_template_modal" aria-hidden="true">
                 <div class="modal-dialog modal-sm">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h1 class="modal-title fs-5" id="remove_note_template_modal">Remove note template ?</h1>
+                            <span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-file-circle-xmark"></i></span>
+                            <div class="fi-modal-heading">
+                                <h1 class="modal-title" id="remove_note_template_modal">Remove note template ?</h1>
+                                <div class="fi-modal-sub">The note built from this template will be removed</div>
+                            </div>
                             <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                             <button class="btn btn-danger" @click="remove_note_template()"><i class="fa-solid fa-minus"></i> Confirm</button>
                         </div>
                     </div>

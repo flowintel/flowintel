@@ -105,7 +105,15 @@ export default {
         }
 
 
+        // personal org of a user: description "Org for user: 1-admin admin" → show just "admin admin"
+        function personal_of(org) {
+            const m = (org && org.description || '').match(/^Org for user:\s*\d+-(.+)$/)
+            return m ? m[1].trim() : ''
+        }
+        function org_desc(org) { return personal_of(org) || org.description || '' }
+
         return {
+            personal_of, org_desc,
             orgs,
             orgs_to_add, new_owner, add_error, owner_error, owner_candidates, owner_name,
             remove_org_case,
@@ -142,13 +150,13 @@ export default {
                 <div class="collapse show" id="collapseOrgs">
                     <div class="morg-grid mt-2">
                         <div v-for="org in cases_info.orgs_in_case" :key="org.id" :class="['morg-card', { 'is-owner': org.id == cases_info.case.owner_org_id }]">
-                            <span class="morg-card-icon"><i class="fa-solid fa-building"></i></span>
+                            <span class="morg-card-icon"><i :class="personal_of(org) ? 'fa-solid fa-user' : 'fa-solid fa-building'"></i></span>
                             <div class="morg-card-text">
                                 <div class="morg-card-name">
                                     [[ org.name ]]
                                     <span v-if="org.id == cases_info.case.owner_org_id" class="morg-owner" title="This organisation owns the case"><i class="fa-solid fa-crown"></i>Owner</span>
                                 </div>
-                                <div class="morg-card-desc" :title="org.description">[[ org.description || 'No description' ]]</div>
+                                <div v-if="!personal_of(org)" class="morg-card-desc" :title="org.description">[[ org.description || 'No description' ]]</div>
                             </div>
                             <button v-if="org.id != cases_info.case.owner_org_id && (!cases_info.permission.read_only && cases_info.present_in_case || cases_info.permission.admin)"
                                     class="morg-remove" @click="remove_org_case(cases_info, org)" title="Remove the organisation from the case" :aria-label="'Remove ' + org.name">
@@ -160,14 +168,14 @@ export default {
 
 
                 <!-- Modal add organisations -->
-                <div class="modal fade" id="add_orgs" tabindex="-1" aria-labelledby="add_orgs_modal" aria-hidden="true">
+                <div class="modal fade fi-modal" id="add_orgs" tabindex="-1" aria-labelledby="add_orgs_modal" aria-hidden="true">
                     <div class="modal-dialog modal-lg modal-dialog-centered">
                         <div class="modal-content morg-modal">
                             <div class="modal-header">
-                                <span class="morg-modal-icon"><i class="fa-solid fa-building-circle-arrow-right"></i></span>
-                                <div>
-                                    <h1 class="modal-title fs-5" id="add_orgs_modal">Add organisations</h1>
-                                    <div class="morg-modal-sub">Their members will see the case and can be assigned to its tasks.</div>
+                                <span class="fi-modal-icon"><i class="fa-solid fa-building-circle-arrow-right"></i></span>
+                                <div class="fi-modal-heading">
+                                    <h1 class="modal-title" id="add_orgs_modal">Add organisations</h1>
+                                    <div class="fi-modal-sub">Their members will see the case and can be assigned to its tasks.</div>
                                 </div>
                                 <button class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
                             </div>
@@ -176,7 +184,7 @@ export default {
                                 <div v-if="add_error" class="morg-error">[[ add_error ]]</div>
                             </div>
                             <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                                 <button @click="submit_add_orgs()" class="btn btn-primary" :disabled="!orgs_to_add.length">
                                     <i class="fa-solid fa-plus me-1"></i>Add [[ orgs_to_add.length > 1 ? orgs_to_add.length + ' organisations' : 'organisation' ]]
                                 </button>
@@ -186,14 +194,14 @@ export default {
                 </div>
 
                 <!-- Modal change owner -->
-                <div class="modal fade" id="change_owner" tabindex="-1" aria-labelledby="change_owner_modal" aria-hidden="true">
+                <div class="modal fade fi-modal" id="change_owner" tabindex="-1" aria-labelledby="change_owner_modal" aria-hidden="true">
                     <div class="modal-dialog modal-lg modal-dialog-centered">
                         <div class="modal-content morg-modal">
                             <div class="modal-header">
-                                <span class="morg-modal-icon"><i class="fa-solid fa-crown"></i></span>
-                                <div>
-                                    <h1 class="modal-title fs-5" id="change_owner_modal">Change the owner</h1>
-                                    <div class="morg-modal-sub">Currently owned by <b>[[ owner_name() ]]</b>. Only an organisation already in the case can own it.</div>
+                                <span class="fi-modal-icon"><i class="fa-solid fa-crown"></i></span>
+                                <div class="fi-modal-heading">
+                                    <h1 class="modal-title" id="change_owner_modal">Change the owner</h1>
+                                    <div class="fi-modal-sub">Currently owned by <b>[[ owner_name() ]]</b>. Only an organisation already in the case can own it.</div>
                                 </div>
                                 <button class="btn-close ms-auto" data-bs-dismiss="modal" aria-label="Close"></button>
                             </div>
@@ -202,7 +210,7 @@ export default {
                                 <div v-if="owner_error" class="morg-error">[[ owner_error ]]</div>
                             </div>
                             <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                                 <button @click="submit_change_owner()" class="btn btn-primary" :disabled="!new_owner.length"><i class="fa-solid fa-crown me-1"></i>Make it the owner</button>
                             </div>
                         </div>

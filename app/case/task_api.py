@@ -754,7 +754,10 @@ class CreateExternalReferenceTask(Resource):
             return {"message": "Task in Requested or Rejected status can only be modified by Admin, Case Admin or Queue Admin"}, 403
         if not request.json or "url" not in request.json:
             return {"message": "Need to pass 'url'"}, 400
-        external_ref = TaskModel.create_external_reference(tid, request.json["url"], current_user)
+        url, url_error = TaskModel.check_external_url(request.json["url"])
+        if url_error:
+            return {"message": url_error}, 400
+        external_ref = TaskModel.create_external_reference(tid, url, current_user)
         if external_ref:
             flowintel_log("audit", 201, "External reference created for task", User=current_user.email, CaseId=task.case_id, TaskId=tid, ExternalRefId=external_ref.id, URL=external_ref.url)
             return {"message": "External reference created", "external_ref_id": external_ref.id}, 201
@@ -778,8 +781,11 @@ class EditExternalReferenceTask(Resource):
             return {"message": "Task in Requested or Rejected status can only be modified by Admin, Case Admin or Queue Admin"}, 403
         if not request.json or "url" not in request.json:
             return {"message": "Need to pass 'url'"}, 400
-        if TaskModel.edit_external_reference(tid, erid, request.json["url"], current_user):
-            flowintel_log("audit", 200, "External reference edited for task", User=current_user.email, CaseId=task.case_id, TaskId=tid, ExternalRefId=erid, URL=request.json["url"])
+        url, url_error = TaskModel.check_external_url(request.json["url"])
+        if url_error:
+            return {"message": url_error}, 400
+        if TaskModel.edit_external_reference(tid, erid, url, current_user):
+            flowintel_log("audit", 200, "External reference edited for task", User=current_user.email, CaseId=task.case_id, TaskId=tid, ExternalRefId=erid, URL=url)
             return {"message": "External reference edited"}, 200
         return {"message": "External reference not found"}, 404
 
