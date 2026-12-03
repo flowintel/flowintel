@@ -1,0 +1,89 @@
+/* task_board.js — the tasks of a case as a board, one column per status */
+.tb-board { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; scroll-behavior: auto; overscroll-behavior-x: contain; }
+.tb-col { flex: 0 0 272px; display: flex; flex-direction: column; max-height: 75vh; border: 1px solid var(--bs-border-color);
+    border-radius: 12px; background: var(--bs-tertiary-bg); transition: border-color .12s ease, background .12s ease, opacity .12s ease; }
+.tb-col-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px;
+    border-bottom: 1px solid var(--bs-border-color-translucent); }
+.tb-count { min-width: 22px; padding: 1px 8px; border-radius: 999px; text-align: center; font-size: .75rem; font-weight: 600;
+    font-variant-numeric: tabular-nums; color: var(--bs-secondary-color); background: var(--bs-body-bg); border: 1px solid var(--bs-border-color); }
+.tb-cards { display: flex; flex-direction: column; gap: 8px; min-height: 64px; padding: 10px; overflow-y: auto; }
+.tb-empty { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 6px; text-align: center; font-size: .8rem; color: var(--bs-secondary-color); border: 1px dashed var(--bs-border-color); border-radius: 10px; }
+
+/* while a card moves: the columns it can go to, and the ones it cannot */
+.tb-board.is-dragging .tb-col.is-allowed { border-color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }
+.tb-board.is-dragging .tb-col.is-blocked { opacity: .45; }
+.tb-board.is-dragging .tb-col.is-blocked .tb-col-head::after { content: "\f023"; font: var(--fa-font-solid); font-size: .75rem; color: var(--bs-secondary-color); }
+
+.tb-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--bs-border-color); border-radius: 10px;
+    background: var(--bs-body-bg); cursor: pointer; transition: box-shadow .12s ease, border-color .12s ease; }
+.tb-card:hover, .tb-card:focus-visible { border-color: var(--fi-accent, #1f3763); box-shadow: 0 4px 14px rgba(7, 13, 71, .1); outline: none; }
+.tb-card.is-movable { cursor: grab; }
+.tb-card.is-done .tb-card-title { color: var(--bs-secondary-color); text-decoration: line-through; }
+.tb-ghost { opacity: .4; border-style: dashed; }
+.tb-card-head { display: flex; align-items: flex-start; gap: 6px; }
+.tb-num { flex: none; padding: 0 4px; border: 0; border-radius: 6px; background: none; line-height: 1.4; font-weight: 600; font-size: .82rem; font-variant-numeric: tabular-nums; color: var(--ctx-brand, #1f3763); }
+[data-bs-theme="dark"] .tb-num { color: var(--fi-accent, #8fa8d8); }
+.tb-grip { flex: none; padding-top: 2px; font-size: .75rem; color: var(--bs-secondary-color); opacity: .5; }
+.tb-card:hover .tb-grip { opacity: 1; }
+.tb-card-title { min-width: 0; font-weight: 600; font-size: .88rem; line-height: 1.3; overflow-wrap: anywhere; }
+.tb-card-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.tb-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: .75rem; color: var(--bs-secondary-color); }
+.tb-meta { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.tb-meta.is-soon { color: var(--bs-warning-text-emphasis); font-weight: 600; }
+.tb-meta.is-late { color: var(--bs-danger-text-emphasis); font-weight: 600; }
+.tb-users { display: inline-flex; align-items: center; gap: 2px; margin-left: auto; }
+.tb-readonly { margin-bottom: 10px; font-size: .82rem; color: var(--bs-secondary-color); }
+.tb-readonly i { margin-right: 4px; }
+
+button.tb-num:not(:disabled) { cursor: text; }
+button.tb-num:not(:disabled):hover { background: var(--bs-secondary-bg); }
+.tb-pos-input { flex: none; width: 58px; padding: 0 4px; font-size: .82rem; border: 1px solid var(--bs-primary); border-radius: 6px; }
+
+/* order tools of a card: shown on hover / keyboard focus */
+.tb-order { display: none; gap: 2px; margin-top: -4px; }
+.tb-card:hover .tb-order, .tb-card:focus-within .tb-order { display: flex; }
+.tb-order button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 22px; padding: 0; font-size: .72rem;
+    color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); border: 1px solid var(--bs-border-color); border-radius: 6px; }
+.tb-order button:hover:not(:disabled) { color: #fff; background: var(--fi-accent, #1f3763); border-color: var(--fi-accent, #1f3763); }
+.tb-order button:disabled { opacity: .35; }
+
+/* toolbar of the board (case view), and the tasks section in full screen */
+.tb-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 1 1 auto; }
+.tb-toolbar .ct-search { flex: 1 1 220px; max-width: 360px; }
+.tb-toggle.is-active { color: #fff; background: var(--fi-accent, #1f3763); }
+.tb-hint { font-size: .76rem; color: var(--bs-secondary-color); }
+.ct-section:fullscreen { overflow: auto; padding: 18px 22px; background: var(--bs-body-bg); }
+.ct-section:fullscreen .tb-col { max-height: calc(100vh - 190px); }
+
+/* search / filters: the matching cards stand out, the others stay in place, dimmed */
+.tb-card.is-dimmed { opacity: .38; filter: grayscale(.6); }
+.tb-card.is-dimmed:hover, .tb-card.is-dimmed:focus-within { opacity: .85; filter: none; }
+.tb-card.is-match { border-color: var(--bs-primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--bs-primary) 35%, transparent); }
+.tb-count.has-match { color: var(--bs-primary); border-color: var(--bs-primary); }
+
+/* undo / redo and the time of the last save, above the columns */
+.tb-savebar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tb-savebar .cl-view button { padding: 3px 10px; border: 0; background: none; color: var(--bs-body-color); }
+.tb-savebar .cl-view button + button { border-left: 1px solid var(--bs-border-color); }
+.tb-savebar .cl-view button:hover:not(:disabled) { background: var(--bs-secondary-bg); }
+.tb-savebar .cl-view button:disabled { opacity: .4; }
+.tb-saved { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--bs-secondary-color); }
+.tb-saved.is-ok i { color: var(--bs-success); }
+
+/* "Add a task" in an empty column: small, opens the task form with that status */
+.tb-add { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: .74rem; font-weight: 600;
+    color: var(--bs-primary); text-decoration: none; border: 1px solid var(--bs-primary-border-subtle); background: var(--bs-body-bg); }
+.tb-add:hover { color: #fff; background: var(--bs-primary); border-color: var(--bs-primary); }
+
+/* columns moved by their header (only on the screen) */
+.tb-col-head { cursor: grab; }
+.tb-col-ghost { opacity: .4; border-style: dashed; }
+.tb-reset-cols { margin-left: auto; padding: 2px 10px; border: 1px solid var(--bs-border-color); border-radius: 8px; font-size: .78rem;
+    color: var(--bs-secondary-color); background: var(--bs-body-bg); }
+.tb-reset-cols:hover { color: var(--bs-body-color); background: var(--bs-secondary-bg); }
+
+/* the eye of a card: hovering it (only it) shows the task preview */
+.tb-peek { flex: none; margin-left: auto; padding: 0 4px; font-size: .78rem; line-height: 1.5; border-radius: 6px; cursor: help;
+    color: var(--bs-secondary-color); opacity: .45; }
+.tb-card:hover .tb-peek { opacity: 1; }
+.tb-peek:hover { color: var(--bs-primary); background: var(--bs-primary-bg-subtle); }

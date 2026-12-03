@@ -2,14 +2,30 @@ import {display_toast} from '/static/js/toaster.js'
 const { ref, nextTick, onMounted, onUnmounted } = Vue
 import { url_set, url_get } from './url_state.js'
 import history_log from './history_log.js'
+import loading_overlay from '/static/js/components/loading_overlay.js'
 
 import { Flowtime } from '../vendor/vitrine/flowtime.js'
 import { fromMispObjects } from './misp_timeline.js'
 import { savedFlowtimeTextScale, rememberFlowtimeTextScale } from './flowtime_preferences.js'
 
+// Placeholder shown while a log loads: 30 lines shaped like the history lines (date, user, text)
+const SKELETON_WIDTHS = ['72%', '55%', '81%', '64%', '90%', '47%', '76%', '60%', '85%', '52%']
+const LOG_SKELETON = `
+    <loading_overlay :loading="true" :empty="true" label="Loading…">
+        <template #skeleton>
+            <div class="py-2">
+                <div v-for="i in 30" :key="i" class="d-flex align-items-center gap-3 py-1">
+                    <span class="lo-sk lo-sk-pill" style="width:120px"></span>
+                    <span class="lo-sk lo-sk-sm" style="width:90px"></span>
+                    <span class="lo-sk" :style="{ width: skeleton_widths[i % skeleton_widths.length] }"></span>
+                </div>
+            </div>
+        </template>
+    </loading_overlay>`
+
 export default {
     delimiters: ['[[', ']]'],
-    components: { history_log },
+    components: { history_log, loading_overlay },
 	props: {
 		case_id: Number,
 		can_view_history: Boolean
@@ -170,6 +186,7 @@ export default {
         })
 
 		return {
+			skeleton_widths: SKELETON_WIDTHS,
             focus_entry,
             history,
             audit_history,
@@ -233,9 +250,7 @@ export default {
                 :exports="[{label: 'Text', href: '/case/' + case_id + '/download_history'}, {label: 'Markdown', href: '/case/' + case_id + '/download_history_md'}]">
             </history_log>
         </template>
-        <template v-else>
-            <i>Loading…</i>
-        </template>
+        <template v-else>${LOG_SKELETON}</template>
     </template>
     <template v-else-if="main_tab == 'history-misp'">
         <template v-if="!can_view_history">
@@ -251,9 +266,7 @@ export default {
             </p>
             <div ref="misp_timeline_embed" class="case-flowtime"></div>
         </template>
-        <template v-else-if="!case_misp_objects">
-            <i>Loading…</i>
-        </template>
+        <template v-else-if="!case_misp_objects">${LOG_SKELETON}</template>
         <template v-else>
             <i>No MISP objects</i>
         </template>
@@ -271,9 +284,7 @@ export default {
                 :exports="[{label: 'Text', href: '/case/' + case_id + '/download_audit_logs'}, {label: 'Markdown', href: '/case/' + case_id + '/download_audit_logs_md'}]">
             </history_log>
         </template>
-        <template v-else>
-            <i>Loading…</i>
-        </template>
+        <template v-else>${LOG_SKELETON}</template>
     </template>
     `
 }

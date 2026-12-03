@@ -90,6 +90,9 @@ def create_task(cid):
             form = TaskForm()
             form.template_select.choices = [(template.id, template.title) for template in CommonModel.get_task_templates()]
             form.template_select.choices.insert(0, (0," "))
+            # From an empty column of the task board: ?status=<id>&from=board
+            target_status = CommonModel.get_status(request.args.get("status", type=int)) if request.args.get("status") else None
+            from_board = request.args.get("from") == "board"
 
             if form.validate_on_submit():
                 res = prepare_tags(request)
@@ -101,13 +104,27 @@ def create_task(cid):
                     if task:
                         flowintel_log("audit", 200, "Task created", User=current_user.email, CaseId=cid, TaskId=task.id, TaskTitle=task.title)
                         flash("Task created", "success")
+                        if target_status and target_status.id != task.status_id:
+                            _set_new_task_status(cid, task, target_status)
                     else:
                         flash("Error Task Created", "error")
-                    return redirect(f"/case/{cid}")
-                return render_template("case/create_task.html", form=form, case_id=cid, case=case)
-            return render_template("case/create_task.html", form=form, case_id=cid, case=case)
+                    return redirect(f"/case/{cid}?task_view=board" if from_board else f"/case/{cid}")
+                return render_template("case/create_task.html", form=form, case_id=cid, case=case, target_status=target_status)
+            return render_template("case/create_task.html", form=form, case_id=cid, case=case, target_status=target_status)
         return redirect(f"/case/{cid}")
     return render_template("404.html")
+
+
+def _set_new_task_status(cid, task, status):
+    """Put a task just created in the status of the board column it was added from,
+    only if the user may move it there (same rules as a status change)."""
+    if not TaskModel.can_set_status(task, status.id, current_user) or (
+            status.name == "Finished" and not TaskModel.can_complete_task(task, current_user)):
+        flash(f"The task stays in its first status: you cannot put it in '{status.name}'", "warning")
+        return
+    if TaskModel.change_task_status(status.id, task, current_user):
+        db.session.commit()
+        flowintel_log("audit", 200, f"Status changed to '{status.name}' for task '{task.id}-{task.title}'", User=current_user.email, CaseId=cid, TaskId=task.id)
 
 
 @task_blueprint.route("/<cid>/bulk_create_tasks", methods=["GET", "POST"])
@@ -527,6 +544,9 @@ def change_task_status(cid, tid):
                     
                     try:
                         status_obj = CommonModel.get_status(status)
+                        if status_obj and status_obj.id != task.status_id and not TaskModel.can_set_status(task, status_obj.id, current_user):
+                            flowintel_log("audit", 403, f"Change task status denied: '{status_obj.name}' not allowed from the current status", User=current_user.email, CaseId=cid, TaskId=tid)
+                            return {"message": f"You cannot move this task to '{status_obj.name}'", "toast_class": "warning-subtle"}, 403
                         if status_obj and status_obj.name == "Finished" and not TaskModel.can_complete_task(task, current_user):
                             flowintel_log("audit", 403, "Change task status denied: Final review requires an approver", User=current_user.email, CaseId=cid, TaskId=tid)
                             return {"message": "Only Admin, Case Admin or Queue Admin can complete privileged tasks", "toast_class": "warning-subtle"}, 403
@@ -693,6 +713,19 @@ def get_files(cid, tid):
             return {"files": file_list}, 200
         return {"message":"Task not found", "toast_class": "danger-subtle"}, 404
     return {"message":"Case not found", "toast_class": "danger-subtle"}, 404
+
+
+@task_blueprint.route("/<cid>/task_board", methods=['GET'])
+@login_required
+def task_board(cid):
+    """Tasks of a case for the task board, with the statuses each task can be moved to by the user"""
+    case = CommonModel.get_case(cid)
+    if not case:
+        return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
+    if not check_user_private_case(case):
+        flowintel_log("audit", 403, "Task board: Private case: Permission denied", User=current_user.email, CaseId=cid)
+        return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
+    return TaskModel.get_task_board(case, current_user), 200
 
 
 @task_blueprint.route("/<cid>/sort_tasks", methods=['GET'])
@@ -1026,7 +1059,10 @@ def create_external_reference(cid, tid):
                 flowintel_log("audit", 403, "Create external reference denied: Task in Requested or Rejected status", User=current_user.email, CaseId=cid, TaskId=tid)
                 return {"message": "Task in Requested or Rejected status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
             if "url" in request.json:
-                external_ref = TaskModel.create_external_reference(tid, request.json["url"], current_user)
+                url, url_error = TaskModel.check_external_url(request.json["url"])
+                if url_error:
+                    return {"message": url_error, 'toast_class': "warning-subtle"}, 400
+                external_ref = TaskModel.create_external_reference(tid, url, current_user)
                 if external_ref:
                     flowintel_log("audit", 200, "External reference created for task", User=current_user.email, CaseId=cid, TaskId=tid, ExternalRefId=external_ref.id, URL=external_ref.url)
                     return {"message": "External reference created", "id": external_ref.id, 'toast_class': "success-subtle", "icon": "fas fa-plus"}, 200 
@@ -1050,8 +1086,11 @@ def edit_external_reference(cid, tid, erid):
                 flowintel_log("audit", 403, "Edit external reference denied: Task in Requested or Rejected status", User=current_user.email, CaseId=cid, TaskId=tid, ExternalRefId=erid)
                 return {"message": "Task in Requested or Rejected status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
             if "url" in request.json:
-                if TaskModel.edit_external_reference(tid, erid, request.json["url"], current_user):
-                    flowintel_log("audit", 200, "External reference edited for task", User=current_user.email, CaseId=cid, TaskId=tid, ExternalRefId=erid, URL=request.json["url"])
+                url, url_error = TaskModel.check_external_url(request.json["url"])
+                if url_error:
+                    return {"message": url_error, 'toast_class': "warning-subtle"}, 400
+                if TaskModel.edit_external_reference(tid, erid, url, current_user):
+                    flowintel_log("audit", 200, "External reference edited for task", User=current_user.email, CaseId=cid, TaskId=tid, ExternalRefId=erid, URL=url)
                     return {"message": "External reference edited", 'toast_class': "success-subtle"}, 200 
                 return {"message": "External reference not found", 'toast_class': "danger-subtle"}, 404
             return {"message": "Need to pass 'url'", 'toast_class': "warning-subtle"}, 400
@@ -1437,6 +1476,38 @@ def delete_subtask(cid, tid, sid):
         flowintel_log("audit", 403, "Delete subtask: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid, SubtaskId=sid)
         return {"message":"Action not Allowed", "toast_class": "warning-subtle"}, 403
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
+
+
+@task_blueprint.route("/<cid>/task/<tid>/move_subtask/<sid>", methods=['POST'])
+@login_required
+@editor_required
+@task_case_bound_required
+def move_subtask(cid, tid, sid):
+    """Move a subtask to a position (drag and drop): json {"index": 0-based position}"""
+    if not CommonModel.get_case(cid):
+        return {"message": "Case Not found", 'toast_class': "danger-subtle"}, 404
+    if not (CommonModel.get_present_in_case(cid, current_user) or current_user.is_admin()):
+        flowintel_log("audit", 403, "Move subtask: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid, SubtaskId=sid)
+        return {"message": "Action not Allowed", "toast_class": "warning-subtle"}, 403
+    task = CommonModel.get_task(tid)
+    if not task:
+        return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
+    if TaskModel.is_task_restricted(task) and not TaskModel.can_edit_requested_task(current_user):
+        flowintel_log("audit", 403, "Move subtask denied: Task in Requested or Rejected status", User=current_user.email, CaseId=cid, TaskId=tid, SubtaskId=sid)
+        return {"message": "Task in Requested or Rejected status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
+    subtask = TaskModel.get_subtask(sid)
+    if not subtask or subtask.task_id != task.id:
+        return {"message": "Subtask Not found", 'toast_class': "danger-subtle"}, 404
+    data = request.get_json(silent=True) or {}
+    try:
+        index = int(data.get("index"))
+    except (TypeError, ValueError):
+        return {"message": "Need to pass 'index' (integer)", 'toast_class': "warning-subtle"}, 400
+    if index < 0:
+        return {"message": "'index' must be 0 or more", 'toast_class': "warning-subtle"}, 400
+    order = TaskModel.move_subtask_to(task, subtask, index, current_user)
+    flowintel_log("audit", 200, "Subtask moved", User=current_user.email, CaseId=cid, TaskId=tid, TaskTitle=task.title, SubtaskId=sid, Index=index)
+    return {"message": "Order changed", "order": order, 'toast_class': "success-subtle"}, 200
 
 
 @task_blueprint.route("/<cid>/task/<tid>/change_order_subtask/<sid>", methods=['GET'])

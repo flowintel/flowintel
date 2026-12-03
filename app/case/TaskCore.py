@@ -1,4 +1,5 @@
 import os
+from urllib.parse import urlparse
 from typing import List
 import uuid
 import datetime
@@ -596,6 +597,37 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         """Reopening a task must also authorize any parent case revival."""
         return self.can_reopen_case(CommonModel.get_case(task.case_id), current_user)
     
+    def allowed_status_ids(self, task, current_user):
+        """Statuses the user may move the task to (the current one excluded).
+        Same rules as getAvailableStatuses() in static/js/case/helpers.js, checked here so that a
+        drag and drop on the task board, or an API call, cannot skip the privileged case workflow."""
+        all_ids = [s.id for s in Status.query.all()]
+        case = CommonModel.get_case(task.case_id)
+        if not case or not case.privileged_case:
+            allowed = all_ids
+        else:
+            cfg = current_app.config
+            approver = self.can_edit_requested_task(current_user)
+            if task.status_id in (cfg['TASK_REQUESTED'], cfg['TASK_REJECTED'], cfg['TASK_REQUEST_REVIEW']) and not approver:
+                allowed = []
+            elif task.status_id == cfg['TASK_REQUESTED']:
+                allowed = [cfg['TASK_APPROVED'], cfg['TASK_REJECTED']]
+            elif task.status_id == cfg['TASK_REQUEST_REVIEW']:
+                allowed = [i for i in all_ids if i != cfg['TASK_REQUESTED']]
+            elif not approver:
+                allowed = [s.id for s in Status.query.filter(Status.name.in_(("Created", "Ongoing"))).all()] + [cfg['TASK_REQUEST_REVIEW']]
+            else:
+                allowed = all_ids
+        return [i for i in allowed if i != task.status_id]
+
+    def can_set_status(self, task, status_id, current_user):
+        """Whether the user may move the task to this status (see allowed_status_ids)."""
+        try:
+            status_id = int(status_id)
+        except (TypeError, ValueError):
+            return False
+        return status_id in self.allowed_status_ids(task, current_user)
+
     def is_task_restricted(self, task):
         """Check if task is in a restricted status (Requested, Rejected or Request Review) in a privileged case"""
         case = CommonModel.get_case(task.case_id)
@@ -944,6 +976,39 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         return tasks
 
 
+    def get_task_board(self, case, user):
+        """Tasks of a case for the task board (one column per status), light: only what a card shows.
+        Each task carries the statuses the user may drop it on (allowed_status_ids), computed here
+        with the same rules as the status change routes, so the board only offers allowed moves."""
+        can_edit_case = not user.read_only() and (CommonModel.get_present_in_case(case.id, user) or user.is_admin())
+        tasks = Task.query.filter_by(case_id=case.id).order_by(Task.case_order_id.asc(), Task.id.asc()).all()
+        out = []
+        for task in tasks:
+            users, is_assigned = self.get_users_assign_task(task.id, user)
+            subtasks = Subtask.query.filter_by(task_id=task.id).all()
+            tags = Tags.query.join(Task_Tags, Task_Tags.tag_id == Tags.id).filter(Task_Tags.task_id == task.id).all()
+            custom_tags = Custom_Tags.query.join(Task_Custom_Tags, Task_Custom_Tags.custom_tag_id == Custom_Tags.id)\
+                .filter(Task_Custom_Tags.task_id == task.id).all()
+            out.append({
+                "id": task.id,
+                "title": task.title,
+                "status_id": task.status_id,
+                "completed": task.completed,
+                "case_order_id": task.case_order_id,
+                "deadline": task.deadline.strftime('%Y-%m-%d %H:%M') if task.deadline else None,
+                "nb_notes": task.nb_notes or 0,
+                "nb_files": task.files.count(),
+                "nb_subtasks": len(subtasks),
+                "nb_open_subtasks": sum(1 for s in subtasks if not s.completed),
+                "users": users,
+                "is_current_user_assigned": is_assigned,
+                "tags": [t.to_json() for t in tags],
+                "custom_tags": [c.to_json() for c in custom_tags],
+                "allowed_status_ids": self.allowed_status_ids(task, user) if can_edit_case else [],
+            })
+        return {"tasks": out, "can_edit": can_edit_case}
+
+
     def build_task_query(self, case_id, completed, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None):
         """Build a task query depending on parameters"""
         query, conditions = self._build_sort_query(completed, tags, taxonomies, galaxies, clusters, custom_tags)
@@ -1112,6 +1177,28 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         
         self.update_task_time_modification(task, current_user, f"External reference '{url}' deleted for '{task.title}'")
         return True
+
+    @staticmethod
+    def check_external_url(url):
+        """Return (clean_url, None) for an http(s) URL with a host, else (None, error message)."""
+        if not isinstance(url, str) or not url.strip():
+            return None, "The URL cannot be empty"
+        url = url.strip()
+        if any(c.isspace() for c in url):
+            return None, "A URL cannot contain spaces"
+        try:
+            parsed = urlparse(url)
+        except ValueError:
+            return None, "The URL is not valid"
+        if parsed.scheme.lower() not in ("http", "https"):
+            return None, "Only http:// and https:// URLs are allowed"
+        try:
+            host = parsed.hostname
+        except ValueError:
+            host = None
+        if not host or not ("." in host or host == "localhost" or ":" in host):
+            return None, "The URL is missing a valid host"
+        return url, None
 
     def create_external_reference(self, tid, url, current_user):
         external_ref = Task_External_Reference(
@@ -1288,6 +1375,21 @@ class TaskCore(CommonAbstract, FilteringAbstract):
             return True
         return False
     
+    def move_subtask_to(self, task, subtask, new_index, current_user=None):
+        """Put a subtask at a position (0-based) in the order of its task; the others shift. Renumbers 0..n-1."""
+        ordered = sorted(task.subtasks, key=lambda s: (s.task_order_id if s.task_order_id is not None else 0, s.id))
+        ordered.remove(subtask)
+        new_index = max(0, min(int(new_index), len(ordered)))
+        ordered.insert(new_index, subtask)
+        for i, s in enumerate(ordered):
+            s.task_order_id = i
+        db.session.commit()
+        if current_user:
+            self.update_task_time_modification(task, current_user, f"Subtask '{subtask.description}' moved to position {new_index + 1} for '{task.title}'")
+        else:
+            CommonModel.update_last_modif(task.case_id)
+        return [{"id": s.id, "task_order_id": s.task_order_id} for s in ordered]
+
     def change_order_subtask(self, task, subtask, up_down, current_user=None):
         """Change the order of tasks"""
         for subtask_in_task in task.subtasks:

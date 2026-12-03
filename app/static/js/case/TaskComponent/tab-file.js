@@ -1,9 +1,13 @@
+import list_pager, { use_pager } from '/static/js/components/list_pager.js'
+import { use_fold, fold_click } from '/static/js/components/fold.js'
+import empty_state from '/static/js/components/empty_state.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
 
 export default {
 	delimiters: ['[[', ']]'],
+	components: { empty_state, list_pager },
 	props: {
 		cases_info: Object,
 		task: Object
@@ -87,64 +91,124 @@ export default {
 			await create_message(loc.message, loc.toast_class)
 		}
 
+		const drag_over = Vue.ref(false)
+		const chosen = Vue.ref([])		// names of the files picked, before upload
+		function on_pick(e) { chosen.value = Array.from(e.target.files || []).map(f => f.name) }
+		function on_drop(e) {
+			drag_over.value = false
+			const input = document.getElementById('formFileMultiple' + props.task.id)
+			if (!input || !e.dataTransfer?.files?.length) return
+			input.files = e.dataTransfer.files
+			on_pick({ target: input })
+		}
+		async function upload(task) {
+			await add_file(task)
+			const input = document.getElementById('formFileMultiple' + task.id)
+			if (!input || !input.value) chosen.value = []
+		}
+		function human_size(bytes) {
+			if (bytes === 'Unknown' || bytes == null || isNaN(bytes)) return 'Unknown'
+			const u = ['B', 'KB', 'MB', 'GB']; let n = Number(bytes), i = 0
+			while (n >= 1024 && i < u.length - 1) { n /= 1024; i++ }
+			return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + ' ' + u[i]
+		}
+		function since(d) { return d ? dayjs.utc(d).fromNow() : '' }
+		const KINDS = [
+			[/pdf/, 'fa-solid fa-file-pdf', 'pdf', 'PDF'],
+			[/^image\//, 'fa-solid fa-file-image', 'img', 'Image'],
+			[/word|officedocument\.wordprocessing|opendocument\.text/, 'fa-solid fa-file-word', 'doc', 'Document'],
+			[/excel|spreadsheet|csv/, 'fa-solid fa-file-csv', 'sheet', 'Sheet'],
+			[/zip|compressed|x-7z|x-rar|x-tar|gzip/, 'fa-solid fa-file-zipper', 'zip', 'Archive'],
+			[/json|xml|javascript|x-python|x-sh/, 'fa-solid fa-file-code', 'code', 'Code'],
+			[/^text\//, 'fa-solid fa-file-lines', 'txt', 'Text'],
+			[/^audio\//, 'fa-solid fa-file-audio', 'media', 'Audio'],
+			[/^video\//, 'fa-solid fa-file-video', 'media', 'Video'],
+		]
+		function file_kind(file) {
+			const t = (file.file_type || '').toLowerCase()
+			for (const [re, icon, cls, label] of KINDS) if (re.test(t)) return { icon, cls, label }
+			const ext = (file.name.split('.').pop() || '').toUpperCase()
+			return { icon: 'fa-solid fa-file', cls: 'other', label: ext && ext.length <= 5 ? ext : 'File' }
+		}
+
+		const files_pager = use_pager(() => props.task.files, 10)
+		const files_fold_ref = use_fold('task.files')
 		return {
+		    files_fold: files_fold_ref, fold_click,
+		    files_pager,
+			drag_over, chosen, on_pick, on_drop, upload, human_size, since, file_kind,
 			add_file,
 			delete_file,
 			convert_to_note
 		}
 	},
 	template: `
-	<div class="task-section">
-		<div class="task-section-header">
-			<i class="fa-solid fa-file fa-sm me-1"></i><span class="section-title">Files</span>
+	<div :class="['ct-tab', { 'is-folded': files_fold }]">
+		<div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.files')">
+		    <button type="button" class="fi-fold-btn" @click="files_fold = !files_fold" :aria-expanded="!files_fold" :title="files_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
 		</div>
-		<div class="task-section-body">
-			<div style="display: flex;" v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-				<input class="form-control" type="file" :id="'formFileMultiple'+task.id" multiple/>
-				<button class="btn btn-primary btn-sm" @click="add_file(task)" style="margin-left: 2px;">Submit</button>
-			</div>
-			<br/>
-			<template v-if="task.files.length">
-				<div class="table-responsive">
-					<table class="table table-sm table-hover">
-						<thead>
-							<tr>
-								<th>Filename</th>
-								<th>Upload date</th>
-								<th>Size</th>
-								<th>Type</th>
-								<th v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">Actions</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr v-for="file in task.files" :key="file.id">
-								<td>
-									<a :href="'/case/task/'+task.id+'/download_file/'+file.id">
-										<i class="fa-solid fa-download me-1"></i>[[ file.name ]]
-									</a>
-								</td>
-								<td>[[ file.upload_date ]]</td>
-								<td><template v-if="file.file_size !== 'Unknown'">[[ (file.file_size / 1024).toFixed(2) ]] KB</template><template v-else>Unknown</template></td>
-								<td>[[ file.file_type ]]</td>
-								<td v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-									<button v-if="file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json')" 
-											class="btn btn-primary btn-sm me-1" 
-											@click="convert_to_note(file, task)" 
-											title="Attempt to convert TXT, CSV or JSON to a task note">
-										<i class="fa-solid fa-file-export"></i>
-									</button>
-									<span v-else class="btn btn-sm me-1" style="visibility: hidden;">
-										<i class="fa-solid fa-file-export"></i>
-									</span>
-									<button class="btn btn-danger btn-sm" @click="delete_file(file, task)" title="Delete file">
-										<i class="fa-solid fa-trash"></i>
-									</button>
-								</td>
-							</tr>
-						</tbody>
-					</table>
+		<div class="ct-tab-body">
+			<!-- Upload: pick or drop files, then send -->
+			<div v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin" class="ct-upload" :class="{ 'is-over': drag_over }"
+				 @dragover.prevent="drag_over = true" @dragleave.prevent="drag_over = false" @drop.prevent="on_drop($event)">
+				<i class="fa-solid fa-cloud-arrow-up ct-upload-icon"></i>
+				<div class="ct-upload-text">
+					<label :for="'formFileMultiple'+task.id" class="ct-upload-pick">Choose files</label> or drop them here
+					<div class="ct-upload-chosen" v-if="chosen.length">[[ chosen.length ]] file<span v-if="chosen.length > 1">s</span>: [[ chosen.join(', ') ]]</div>
 				</div>
+				<input class="visually-hidden" type="file" :id="'formFileMultiple'+task.id" multiple @change="on_pick($event)"/>
+				<button class="btn btn-primary btn-sm ms-auto" @click="upload(task)" :disabled="!chosen.length">
+					<i class="fa-solid fa-upload me-1"></i> Upload
+				</button>
+			</div>
+
+			<div v-show="!files_fold">
+			<template v-if="task.files.length">
+			<div class="cl-card">
+				<table class="table cl-table ct-file-table">
+					<thead>
+						<tr>
+							<th>File</th>
+							<th class="ct-nowrap">Type</th>
+							<th class="ct-nowrap text-end">Size</th>
+							<th class="ct-nowrap">Uploaded</th>
+							<th class="cl-col-actions">Actions</th>
+						</tr>
+					</thead>
+					<tbody>
+						<template v-for="(file, fi) in task.files" :key="file.id">
+						<tr v-if="files_pager.has(fi)" class="cl-row">
+							<td><div class="ct-file-name">
+								<span :class="['ct-file-icon', 'is-' + file_kind(file).cls]"><i :class="file_kind(file).icon"></i></span>
+								<a :href="'/case/task/'+task.id+'/download_file/'+file.id" :title="'Download ' + file.name">[[ file.name ]]</a>
+							</div></td>
+							<td class="ct-nowrap"><span class="ct-file-type" :title="file.file_type">[[ file_kind(file).label ]]</span></td>
+							<td class="ct-nowrap text-end ct-num-cell">[[ human_size(file.file_size) ]]</td>
+							<td class="ct-nowrap text-body-secondary" :title="file.upload_date">[[ since(file.upload_date) ]]</td>
+							<td class="cl-col-actions">
+								<div class="cl-actions">
+									<a class="ct-icon-btn" :href="'/case/task/'+task.id+'/download_file/'+file.id" title="Download"><i class="fa-solid fa-download"></i></a>
+									<template v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
+										<button v-if="file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json')"
+												class="ct-icon-btn ct-icon-btn--success" @click="convert_to_note(file, task)"
+												title="Attempt to convert TXT, CSV or JSON to a task note">
+											<i class="fa-solid fa-file-export"></i>
+										</button>
+										<button class="ct-icon-btn ct-icon-btn--danger" @click="delete_file(file, task)" title="Delete file">
+											<i class="fa-solid fa-trash"></i>
+										</button>
+									</template>
+								</div>
+							</td>
+						</tr>
+						</template>
+					</tbody>
+				</table>
+			</div>
+			<list_pager :pager="files_pager" noun="file"></list_pager>
 			</template>
+			<empty_state v-else icon="fa-solid fa-file" title="No files yet" hint="Choose or drop files above to attach them to this task"></empty_state>
+			</div>
 		</div>
 	</div>
     `
