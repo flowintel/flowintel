@@ -22,7 +22,9 @@ export default {
                 : props.scroll === 'list' ? root.value?.previousElementSibling
                 : document.querySelector(props.scroll)
             if (target) {
-                if (target.getBoundingClientRect().top < 0) target.scrollIntoView({ behavior: smooth, block: 'start' })
+                // always bring the start of the list back into view, smoothly (unless it is already right there)
+                const top = target.getBoundingClientRect().top
+                if (top < 0 || top > 140) target.scrollIntoView({ behavior: smooth, block: 'start' })
             } else {
                 window.scrollTo({ top: 0, behavior: smooth })
             }

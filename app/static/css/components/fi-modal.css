@@ -1,0 +1,79 @@
+/* fi-modal.css — Flowintel modal look. Add class "fi-modal" next to "modal fade".
+   Markup (header icon + subtitle are optional):
+
+   <div class="modal fade fi-modal" id="…" tabindex="-1" aria-hidden="true">
+     <div class="modal-dialog">                      (modal-sm / modal-lg / modal-xl, modal-dialog-scrollable)
+       <div class="modal-content">
+         <div class="modal-header">
+           <span class="fi-modal-icon"><i class="fa-solid fa-plus"></i></span>      (fi-modal-icon--danger for a delete)
+           <div class="fi-modal-heading">
+             <h1 class="modal-title" id="…">Add a subtask</h1>
+             <div class="fi-modal-sub">One line saying what this does</div>
+           </div>
+           <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+         </div>
+         <div class="modal-body">
+           <label class="fi-label" for="…">Field</label>
+           <input class="form-control" …>  <div class="form-text">help</div>
+         </div>
+         <div class="modal-footer">
+           <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+           <button class="btn btn-primary"><i class="fa-solid fa-check me-1"></i> Create</button>
+         </div>
+       </div>
+     </div>
+   </div>
+
+   Buttons: Cancel (outline-secondary) on the left of the footer group, the main action last
+   (primary, or danger for a delete), each with an icon; Enter submits single-field forms.
+*/
+
+.fi-modal .modal-content { border: 0; border-radius: 14px; overflow: hidden; background: var(--bs-body-bg);
+    box-shadow: 0 20px 50px rgba(7, 13, 71, .25); }
+[data-bs-theme="dark"] .fi-modal .modal-content { box-shadow: 0 20px 50px rgba(0, 0, 0, .55); border: 1px solid var(--bs-border-color); }
+
+.fi-modal .modal-header { align-items: center; gap: 14px; padding: 16px 20px; border-bottom: 1px solid var(--bs-border-color-translucent);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--fi-accent, #1f3763) 6%, var(--bs-body-bg)) 0%, var(--bs-body-bg) 70%); }
+.fi-modal .modal-title { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--bs-body-color); line-height: 1.3; }
+.fi-modal .modal-header .btn-close { margin-left: auto; }
+.fi-modal-heading { min-width: 0; }
+.fi-modal-sub { margin-top: 2px; font-size: .8rem; color: var(--bs-secondary-color); }
+
+.fi-modal-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 38px; height: 38px; border-radius: 10px;
+    background: var(--fi-accent, #1f3763); color: #fff; font-size: 1rem; box-shadow: 0 2px 6px rgba(7, 13, 71, .18); }
+.fi-modal-icon .misp-icon { filter: brightness(0) invert(1); }
+.fi-modal-icon--danger { background: var(--bs-danger); box-shadow: 0 2px 6px rgba(220, 53, 69, .25); }
+[data-bs-theme="dark"] .fi-modal-icon:not(.fi-modal-icon--danger) { color: #0b1530; }
+
+.fi-modal .modal-body { padding: 18px 20px; }
+.fi-modal .modal-footer { gap: 8px; padding: 12px 20px; border-top: 1px solid var(--bs-border-color-translucent); background: var(--bs-tertiary-bg); }
+.fi-modal .modal-footer > * { margin: 0; }
+
+/* fields */
+.fi-label { display: block; margin-bottom: 6px; font-size: .74rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+    color: var(--bs-secondary-color); }
+.fi-modal .form-control, .fi-modal .form-select { border-radius: 8px; }
+.fi-modal .form-control:focus, .fi-modal .form-select:focus { border-color: var(--fi-accent, #1f3763);
+    box-shadow: 0 0 0 3px rgba(var(--bs-primary-rgb), .12); }
+.fi-modal textarea.form-control { min-height: 90px; }
+
+/* buttons: same radius and weight everywhere in a modal */
+.fi-modal .btn { border-radius: 8px; font-weight: 500; }
+.fi-modal .modal-footer .btn { min-width: 92px; }
+.fi-modal .btn-primary { background: var(--fi-accent, #1f3763); border-color: var(--fi-accent, #1f3763); }
+.fi-modal .btn-primary:hover { background: color-mix(in srgb, var(--fi-accent, #1f3763) 85%, #000); border-color: color-mix(in srgb, var(--fi-accent, #1f3763) 85%, #000); }
+[data-bs-theme="dark"] .fi-modal .btn-primary { color: #0b1530; }
+
+/* ── Flowintel delete button (outside modals too): soft red, filled on hover ── */
+.fi-btn-danger { display: inline-flex; align-items: center; gap: 6px; border-radius: 8px; font-weight: 600;
+    color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); border: 1px solid var(--bs-danger-border-subtle);
+    transition: background .12s ease, color .12s ease, border-color .12s ease; }
+.fi-btn-danger:hover, .fi-btn-danger:focus-visible { color: #fff; background: var(--bs-danger); border-color: var(--bs-danger); }
+.fi-btn-danger:disabled { opacity: .5; }
+
+/* a delete entry in a dropdown menu */
+.fi-menu-danger { color: var(--bs-danger-text-emphasis); font-weight: 600; }
+.fi-menu-danger:hover:not(:disabled) { color: var(--bs-danger-text-emphasis); background: var(--bs-danger-bg-subtle); }
+.fi-menu-icon { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; margin-right: 6px; border-radius: 7px;
+    font-size: .78rem; color: var(--bs-danger); background: var(--bs-danger-bg-subtle); border: 1px solid var(--bs-danger-border-subtle); }
+.fi-menu-danger:hover:not(:disabled) .fi-menu-icon { color: #fff; background: var(--bs-danger); border-color: var(--bs-danger); }

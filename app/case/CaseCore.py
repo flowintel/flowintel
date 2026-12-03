@@ -1076,7 +1076,13 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             task.case_id = merging_case.id
             task.case_order_id = max_order + i  # append after existing tasks
 
-        # Add files
+        # Add files, with their folders (file manager); a folder with the same name at the root gets " (merged)"
+        from ..db_class.db import File_Folder
+        root_names = {f.name.lower() for f in File_Folder.query.filter_by(case_id=merging_case.id, task_id=None, parent_id=None).all()}
+        for folder in File_Folder.query.filter_by(case_id=current_case.id, task_id=None).all():
+            if folder.parent_id is None and folder.name.lower() in root_names:
+                folder.name = folder.name + " (merged)"
+            folder.case_id = merging_case.id
         for file in current_case.files:
             file.case_id = merging_case.id
 

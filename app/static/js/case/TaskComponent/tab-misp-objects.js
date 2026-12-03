@@ -1,3 +1,6 @@
+import list_pager, { use_pager } from '/static/js/components/list_pager.js'
+import { use_fold, fold_click } from '/static/js/components/fold.js'
+import empty_state from '/static/js/components/empty_state.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
 import { mispObjectIconClass, mispAttributeIconClass } from '/static/js/utils.js'
@@ -5,6 +8,7 @@ const { ref, onMounted, computed, onBeforeUnmount } = Vue
 
 export default {
     delimiters: ['[[', ']]'],
+	components: { empty_state, list_pager },
     props: {
         task: Object,
         cases_info: Object
@@ -12,7 +16,6 @@ export default {
     setup(props) {
         const case_misp_objects = ref([])
         const case_misp_attributes = ref([])
-        const is_loading = ref(false)
         const can_manage_case_misp_objects = computed(() => {
             const permission = props.cases_info ? props.cases_info.permission : null
             if (!permission) return false
@@ -134,12 +137,6 @@ export default {
             }
         }
 
-        function get_attribute_label(attr) {
-            const attrType = attr.misp_attribute_type || attr.type || 'unknown'
-            const attrValue = attr.misp_attribute_value || attr.value || ''
-            return attrType + ': ' + attrValue
-        }
-
         function objectIconClass(objectName, extraClasses = '') {
             return mispObjectIconClass(objectName, extraClasses)
         }
@@ -170,12 +167,6 @@ export default {
             if (!obj) return ''
             const objectName = obj.misp_object_name || obj.object_name || ''
             return objectName
-        }
-
-        function format_attribute_preview(obj) {
-            const preview = obj && obj.attributes_preview ? obj.attributes_preview : []
-            if (!preview.length) return ''
-            return preview.join(' · ')
         }
 
         function format_case_object_label(obj) {
@@ -240,10 +231,32 @@ export default {
             } catch (e) {}
         }
 
+        const obj_query = Vue.ref('')
+        const attr_query = Vue.ref('')
+        const filtered_objects = Vue.computed(() => {
+            const q = obj_query.value.trim().toLowerCase()
+            if (!q) return case_misp_objects.value
+            return case_misp_objects.value.filter(o => ((o.object_name || '') + ' ' + format_case_object_preview(o) + ' ' + (o.object_uuid || '')).toLowerCase().includes(q))
+        })
+        const filtered_attributes = Vue.computed(() => {
+            const q = attr_query.value.trim().toLowerCase()
+            if (!q) return case_misp_attributes.value
+            return case_misp_attributes.value.filter(a => (get_attribute_type(a) + ' ' + get_attribute_value(a) + ' ' + (get_attribute_relation(a) || '')).toLowerCase().includes(q))
+        })
+        async function copy_value(v) {
+            try { await navigator.clipboard.writeText(v); create_message('Value copied', 'success-subtle', false, 'fas fa-copy') } catch (e) {}
+        }
+
+        const objects_pager = use_pager(() => props.task.misp_object_links, 10)
+        const attributes_pager = use_pager(() => props.task.misp_attribute_links, 10)
+        const mispobj_fold = use_fold('task.misp_objects')
+        const mispattr_fold = use_fold('task.misp_attributes')
         return {
+            mispobj_fold, mispattr_fold, fold_click,
+            objects_pager, attributes_pager,
+            obj_query, attr_query, filtered_objects, filtered_attributes, copy_value,
             case_misp_objects,
             case_misp_attributes,
-            is_loading,
             can_manage_case_misp_objects,
             can_manage_links,
             is_linked,
@@ -253,11 +266,9 @@ export default {
             unlink_misp_object,
             show_object,
             format_object_label,
-            format_attribute_preview,
             format_case_object_label,
             format_case_object_preview,
             unlink_misp_attribute,
-            get_attribute_label,
             get_attribute_type,
             get_attribute_value,
             get_attribute_relation,
@@ -267,144 +278,181 @@ export default {
         }
     },
     template: `
-    <div class="col">
-        <div class="task-section">
-            <div class="task-section-header">
-                <i class="fa-solid fa-shield-halved fa-sm me-1"></i>
-                <span class="section-title">MISP Objects linked to this task</span>
-                <button class="btn btn-sm btn-outline-secondary ms-auto" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-link-modal-'+task.id" aria-controls="'misp-link-modal-'+task.id">
-                    <i class="fa-solid fa-list"></i>
+    <div class="col ct-misp">
+        <div v-if="!can_manage_case_misp_objects" class="ct-misp-note">
+            <i class="fa-solid fa-circle-info me-2"></i>You can view and link existing MISP objects here, but creating or editing case objects requires MISP Editor permissions.
+        </div>
+
+        <!-- ===== Objects ===== -->
+        <div :class="['ct-tab', { 'is-folded': mispobj_fold }]">
+            <div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.misp_objects')">
+                <span class="ct-tab-sub"><i class="misp-icon misp-icon-object misp-simple me-1"></i>Objects</span>
+                <button v-if="can_manage_links" class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-link-modal-'+task.id" :aria-controls="'misp-link-modal-'+task.id" title="Link MISP objects of the case">
+                    <i class="fa-solid fa-link me-1"></i> Link objects
                 </button>
+                <button type="button" class="fi-fold-btn" @click="mispobj_fold = !mispobj_fold" :aria-expanded="!mispobj_fold" :title="mispobj_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
             </div>
-            <div class="task-section-body">
-                <div v-if="!can_manage_case_misp_objects" class="alert alert-warning py-2 px-3 mb-3">
-                    <small>
-                        <i class="fa-solid fa-triangle-exclamation me-1"></i>
-                        You can view and link existing MISP objects here, but creating or editing case objects requires MISP Editor permissions.
-                    </small>
-                </div>
+            <div class="ct-tab-body" v-show="!mispobj_fold">
                 <template v-if="task.misp_object_links && task.misp_object_links.length">
-                    <div v-for="link in task.misp_object_links" :key="link.misp_object_id" class="d-flex align-items-center mb-1">
-                        <i :class="objectIconClass(link.object_name || link.misp_object_name, 'me-2 text-secondary')"></i>
-                        <span class="me-2 flex-grow-1">
-                            <a href="javascript:void(0)" @click="show_object(link)"><strong>[[format_object_label(link)]]</strong></a>
-                            <small class="text-muted ms-1">([[link.misp_object_template_uuid]])</small>
-                            <small v-if="format_attribute_preview(link)" class="text-muted d-block">[[format_attribute_preview(link)]]</small>
-                        </span>
-                        <template v-if="can_manage_links">
-                            <button @click="unlink_misp_object({id: link.misp_object_id})" class="btn btn-danger btn-sm ms-auto" title="Unlink this MISP object">
-                                <i class="fa-solid fa-link-slash"></i>
-                            </button>
-                        </template>
-                    </div>
+                <div class="cl-card">
+                    <table class="table cl-table ct-misp-table">
+                        <thead><tr><th>Object</th><th>Attributes</th><th class="cl-col-actions">Actions</th></tr></thead>
+                        <tbody>
+                            <template v-for="(link, li) in task.misp_object_links" :key="link.misp_object_id">
+                            <tr v-if="objects_pager.has(li)" class="cl-row">
+                                <td class="ct-nowrap">
+                                    <div class="ct-misp-name">
+                                        <span class="ct-misp-ico"><i :class="objectIconClass(link.object_name || link.misp_object_name, '')"></i></span>
+                                        <span>
+                                            <a href="javascript:void(0)" @click="show_object(link)" class="ct-misp-title">[[ format_object_label(link) ]]</a>
+                                            <small class="ct-misp-uuid" :title="link.misp_object_template_uuid">[[ (link.misp_object_template_uuid || '').slice(0, 8) ]]</small>
+                                        </span>
+                                    </div>
+                                </td>
+                                <td>
+                                    <div class="ct-misp-chips" v-if="link.attributes_preview && link.attributes_preview.length">
+                                        <span v-for="p in link.attributes_preview" class="ct-misp-chip" :title="p">[[ p ]]</span>
+                                    </div>
+                                    <span v-else class="cl-none fst-italic">No attribute</span>
+                                </td>
+                                <td class="cl-col-actions">
+                                    <div class="cl-actions">
+                                        <button class="ct-icon-btn" @click="show_object(link)" title="Open the object"><i class="fa-solid fa-eye"></i></button>
+                                        <button v-if="can_manage_links" @click="unlink_misp_object({id: link.misp_object_id})" class="ct-icon-btn ct-icon-btn--danger" title="Unlink this MISP object">
+                                            <i class="fa-solid fa-link-slash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+                <list_pager :pager="objects_pager" noun="object"></list_pager>
                 </template>
-                <template v-else>
-                    <p class="text-muted"><i>No MISP objects linked</i></p>
-                </template>
+                <empty_state v-else compact icon="fa-solid fa-cube" title="No MISP objects linked" hint="Use Link objects to attach an object of the case"></empty_state>
             </div>
         </div>
 
-        <div class="task-section mt-3">
-            <div class="task-section-header">
-                <i class="misp-icon misp-icon-attribute misp-simple me-1"></i>
-                <span class="section-title">Standalone MISP attributes linked to this task</span>
-                <button class="btn btn-sm btn-outline-secondary ms-auto" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-attribute-link-modal-'+task.id" aria-controls="'misp-attribute-link-modal-'+task.id">
-                    <i class="fa-solid fa-list"></i>
+        <!-- ===== Standalone attributes ===== -->
+        <div :class="['ct-tab mt-4', { 'is-folded': mispattr_fold }]">
+            <div class="ct-tab-bar ct-actbar fi-fold-head" @click="fold_click($event, 'task.misp_attributes')">
+                <span class="ct-tab-sub"><i class="misp-icon misp-icon-attribute misp-simple me-1"></i>Standalone attributes</span>
+                <button v-if="can_manage_links" class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" :data-bs-target="'#misp-attribute-link-modal-'+task.id" :aria-controls="'misp-attribute-link-modal-'+task.id" title="Link standalone MISP attributes of the case">
+                    <i class="fa-solid fa-link me-1"></i> Link attributes
                 </button>
+                <button type="button" class="fi-fold-btn" @click="mispattr_fold = !mispattr_fold" :aria-expanded="!mispattr_fold" :title="mispattr_fold ? 'Show' : 'Fold'"><i class="fa-solid fa-chevron-down"></i></button>
             </div>
-            <div class="task-section-body">
+            <div class="ct-tab-body" v-show="!mispattr_fold">
                 <template v-if="task.misp_attribute_links && task.misp_attribute_links.length">
-                    <div v-for="link in task.misp_attribute_links" :key="link.misp_attribute_id" class="d-flex align-items-center mb-1">
-                        <i :class="attributeIconClass(get_attribute_type(link), 'me-2 text-secondary')"></i>
-                        <span class="me-2 d-flex align-items-center gap-1 flex-wrap text-break">
-                            <span class="badge bg-light text-dark border">[[ get_attribute_type(link) ]]</span>
-                            <strong>[[ get_attribute_value(link) ]]</strong>
-                            <small v-if="get_attribute_relation(link)" class="text-muted">([[ get_attribute_relation(link) ]])</small>
-                        </span>
-                        <template v-if="can_manage_links">
-                            <button @click="unlink_misp_attribute({id: link.misp_attribute_id})" class="btn btn-danger btn-sm ms-auto" title="Unlink this standalone MISP attribute">
-                                <i class="fa-solid fa-link-slash"></i>
-                            </button>
-                        </template>
-                    </div>
+                <div class="cl-card">
+                    <table class="table cl-table ct-misp-table">
+                        <thead><tr><th class="ct-nowrap">Type</th><th>Value</th><th class="cl-col-actions">Actions</th></tr></thead>
+                        <tbody>
+                            <template v-for="(link, li) in task.misp_attribute_links" :key="link.misp_attribute_id">
+                            <tr v-if="attributes_pager.has(li)" class="cl-row">
+                                <td class="ct-nowrap">
+                                    <span class="ct-misp-type"><i :class="attributeIconClass(get_attribute_type(link), '')"></i>[[ get_attribute_type(link) ]]</span>
+                                </td>
+                                <td>
+                                    <code class="ct-misp-value">[[ get_attribute_value(link) ]]</code>
+                                    <small v-if="get_attribute_relation(link)" class="text-body-secondary ms-2">[[ get_attribute_relation(link) ]]</small>
+                                </td>
+                                <td class="cl-col-actions">
+                                    <div class="cl-actions">
+                                        <button class="ct-icon-btn" @click="copy_value(get_attribute_value(link))" title="Copy the value"><i class="fa-regular fa-copy"></i></button>
+                                        <button v-if="can_manage_links" @click="unlink_misp_attribute({id: link.misp_attribute_id})" class="ct-icon-btn ct-icon-btn--danger" title="Unlink this standalone MISP attribute">
+                                            <i class="fa-solid fa-link-slash"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                            </template>
+                        </tbody>
+                    </table>
+                </div>
+                <list_pager :pager="attributes_pager" noun="attribute"></list_pager>
                 </template>
-                <template v-else>
-                    <p class="text-muted"><i>No standalone MISP attributes linked</i></p>
-                </template>
+                <empty_state v-else compact icon="fa-solid fa-tag" title="No standalone MISP attributes linked" hint="Use Link attributes to attach an attribute of the case"></empty_state>
             </div>
         </div>
 
         <template v-if="can_manage_links">
             <!-- MISP object selection modal -->
-            <div class="modal fade" :id="'misp-link-modal-'+task.id" tabindex="-1" :aria-labelledby="'misp-link-modal-label-'+task.id" aria-hidden="true">
+            <div class="modal fade fi-modal" :id="'misp-link-modal-'+task.id" tabindex="-1" :aria-labelledby="'misp-link-modal-label-'+task.id" aria-hidden="true">
                 <div class="modal-dialog modal-lg modal-dialog-scrollable">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title" :id="'misp-link-modal-label-'+task.id">Select a MISP object to link</h5>
+                            <span class="fi-modal-icon"><i class="misp-icon misp-icon-object misp-simple"></i></span>
+                            <div class="fi-modal-heading">
+                                <h5 class="modal-title" :id="'misp-link-modal-label-'+task.id">Link MISP objects</h5>
+                                <div class="fi-modal-sub">Objects of this case: link the ones this task works on</div>
+                            </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
-                            <template v-if="case_misp_objects.length">
-                                <div v-for="obj in case_misp_objects" :key="obj.object_id" class="d-flex align-items-center mb-2">
-                                    <i :class="objectIconClass(obj.object_name, 'me-2 text-secondary')"></i>
-                                    <span class="me-2">
-                                        <a href="javascript:void(0)" @click="show_object(obj)"><strong>[[obj.object_name]]</strong></a>
-                                        <small class="text-muted ms-1">([[obj.object_uuid]])</small>
+                            <div v-if="case_misp_objects.length" class="ct-search mb-3" style="max-width:none">
+                                <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
+                                <input v-model="obj_query" type="search" class="form-control form-control-sm" placeholder="Search an object…">
+                            </div>
+                            <div v-if="case_misp_objects.length" class="ct-pick-list">
+                                <div v-for="obj in filtered_objects" :key="obj.object_id" :class="['ct-pick', { 'is-linked': is_linked(obj.object_id) }]">
+                                    <span class="ct-misp-ico"><i :class="objectIconClass(obj.object_name, '')"></i></span>
+                                    <span class="ct-pick-text">
+                                        <a href="javascript:void(0)" @click="show_object(obj)" class="ct-misp-title">[[ obj.object_name ]]</a>
+                                        <small class="d-block text-body-secondary text-truncate">[[ format_case_object_preview(obj) || obj.object_uuid ]]</small>
                                     </span>
-                                    <template v-if="is_linked(obj.object_id)">
-                                        <span class="badge text-bg-success ms-auto"><i class="fa-solid fa-check me-1"></i>Linked</span>
-                                    </template>
-                                    <template v-else>
-                                        <button @click="link_misp_object(obj)" class="btn btn-primary btn-sm ms-auto" title="Link this MISP object to the task">
-                                            <i class="fa-solid fa-link"></i> Link
-                                        </button>
-                                    </template>
+                                    <span v-if="is_linked(obj.object_id)" class="ct-pick-linked"><i class="fa-solid fa-check me-1"></i>Linked</span>
+                                    <button v-else @click="link_misp_object(obj)" class="btn btn-primary btn-sm" title="Link this MISP object to the task">
+                                        <i class="fa-solid fa-link me-1"></i> Link
+                                    </button>
                                 </div>
-                            </template>
-                            <template v-else>
-                                <p class="text-muted"><i>No MISP objects in this case yet</i></p>
-                            </template>
+                                <div v-if="!filtered_objects.length" class="cl-none text-center py-3">No object matches "[[ obj_query ]]"</div>
+                            </div>
+                            <empty_state v-else compact icon="fa-solid fa-cube" title="No MISP objects in this case yet" hint="Create them in the MISP objects tab of the case"></empty_state>
                         </div>
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
                         </div>
                     </div>
                 </div>
             </div>
 
             <!-- Standalone MISP attribute selection modal -->
-            <div class="modal fade" :id="'misp-attribute-link-modal-'+task.id" tabindex="-1" :aria-labelledby="'misp-attribute-link-modal-label-'+task.id" aria-hidden="true">
+            <div class="modal fade fi-modal" :id="'misp-attribute-link-modal-'+task.id" tabindex="-1" :aria-labelledby="'misp-attribute-link-modal-label-'+task.id" aria-hidden="true">
                 <div class="modal-dialog modal-lg modal-dialog-scrollable">
                     <div class="modal-content">
                         <div class="modal-header">
-                            <h5 class="modal-title" :id="'misp-attribute-link-modal-label-'+task.id">Select a standalone MISP attribute to link</h5>
+                            <span class="fi-modal-icon"><i class="misp-icon misp-icon-attribute misp-simple"></i></span>
+                            <div class="fi-modal-heading">
+                                <h5 class="modal-title" :id="'misp-attribute-link-modal-label-'+task.id">Link standalone attributes</h5>
+                                <div class="fi-modal-sub">Attributes of this case that are not inside an object</div>
+                            </div>
                             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                         </div>
                         <div class="modal-body">
-                            <template v-if="case_misp_attributes.length">
-                                <div v-for="attr in case_misp_attributes" :key="attr.id" class="d-flex align-items-center mb-2">
-                                    <i :class="attributeIconClass(get_attribute_type(attr), 'me-2 text-secondary')"></i>
-                                    <span class="me-2 d-flex align-items-center gap-1 flex-wrap text-break">
-                                        <span class="badge bg-light text-dark border">[[ get_attribute_type(attr) ]]</span>
-                                        <strong>[[ get_attribute_value(attr) ]]</strong>
-                                        <small v-if="get_attribute_relation(attr)" class="text-muted">([[ get_attribute_relation(attr) ]])</small>
+                            <div v-if="case_misp_attributes.length" class="ct-search mb-3" style="max-width:none">
+                                <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
+                                <input v-model="attr_query" type="search" class="form-control form-control-sm" placeholder="Search a type or a value…">
+                            </div>
+                            <div v-if="case_misp_attributes.length" class="ct-pick-list">
+                                <div v-for="attr in filtered_attributes" :key="attr.id" :class="['ct-pick', { 'is-linked': is_attribute_linked(attr.id) }]">
+                                    <span class="ct-misp-type"><i :class="attributeIconClass(get_attribute_type(attr), '')"></i>[[ get_attribute_type(attr) ]]</span>
+                                    <span class="ct-pick-text">
+                                        <code class="ct-misp-value">[[ get_attribute_value(attr) ]]</code>
+                                        <small v-if="get_attribute_relation(attr)" class="text-body-secondary ms-2">[[ get_attribute_relation(attr) ]]</small>
                                     </span>
-                                    <template v-if="is_attribute_linked(attr.id)">
-                                        <span class="badge text-bg-success ms-auto"><i class="fa-solid fa-check me-1"></i>Linked</span>
-                                    </template>
-                                    <template v-else>
-                                        <button @click="link_misp_attribute(attr)" class="btn btn-primary btn-sm ms-auto" title="Link this standalone MISP attribute to the task">
-                                            <i class="fa-solid fa-link"></i> Link
-                                        </button>
-                                    </template>
+                                    <span v-if="is_attribute_linked(attr.id)" class="ct-pick-linked"><i class="fa-solid fa-check me-1"></i>Linked</span>
+                                    <button v-else @click="link_misp_attribute(attr)" class="btn btn-primary btn-sm" title="Link this standalone MISP attribute to the task">
+                                        <i class="fa-solid fa-link me-1"></i> Link
+                                    </button>
                                 </div>
-                            </template>
-                            <template v-else>
-                                <p class="text-muted"><i>No standalone MISP attributes in this case yet</i></p>
-                            </template>
+                                <div v-if="!filtered_attributes.length" class="cl-none text-center py-3">No attribute matches "[[ attr_query ]]"</div>
+                            </div>
+                            <empty_state v-else compact icon="fa-solid fa-tag" title="No standalone MISP attributes in this case yet" hint="Create them in the MISP attributes tab of the case"></empty_state>
                         </div>
                         <div class="modal-footer">
-                            <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                            <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
                         </div>
                     </div>
                 </div>
