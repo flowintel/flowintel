@@ -130,26 +130,6 @@ export default {
 			await display_toast(res)
 		}
 
-		async function move_subtask(task, subtask, up_down) {
-			// Move the task up and down
-			let cp = 0
-			up_down ? cp = -1 : cp = 1
-
-			const res = await fetch('/case/' + task.case_id + '/task/' + task.id + '/change_order_subtask/' + subtask.id + "?up_down=" + up_down)
-			await display_toast(res)
-			if (res.status == 200) {
-				touchTaskAndCaseLastModif(task, props.cases_info)
-			}
-			for (let i in props.task.subtasks) {
-				if (props.task.subtasks[i]["task_order_id"] == subtask.task_order_id + cp) {
-					props.task.subtasks[i]["task_order_id"] = subtask.task_order_id
-					subtask.task_order_id += cp
-					break
-				}
-			}
-			props.task.subtasks.sort(order_task)
-		}
-
 		function order_task(a, b) {
 			// Helper for move_task function
 			if (a.task_order_id > b.task_order_id) {
@@ -245,8 +225,7 @@ export default {
 			complete_subtask,
 			create_subtask,
 			edit_subtask,
-			delete_subtask,
-			move_subtask
+			delete_subtask
 		}
 	},
 	template: `
@@ -294,10 +273,6 @@ export default {
 						<span class="ct-row-text">[[subtask.description]]</span>
 						<div v-if="!subtask.completed && (task.can_edit && cases_info.present_in_case || cases_info.permission.admin)" class="ct-row-actions">
 							<button class="ct-icon-btn" title="Edit subtask" data-bs-toggle="modal" :data-bs-target="'#edit_subtask_'+subtask.id"><i class="fa-solid fa-pen-to-square"></i></button>
-							<template v-if="sub_filter === 'all'">
-								<button class="ct-icon-btn" title="Move subtask up" @click="move_subtask(task,subtask,true)" :disabled="position(subtask) === 1"><i class="fa-solid fa-arrow-up"></i></button>
-								<button class="ct-icon-btn" title="Move subtask down" @click="move_subtask(task,subtask,false)" :disabled="position(subtask) === task.subtasks.length"><i class="fa-solid fa-arrow-down"></i></button>
-							</template>
 							<button class="ct-icon-btn ct-icon-btn--danger" title="Delete subtask" @click="delete_subtask(task, subtask.id)"><i class="fa-solid fa-trash"></i></button>
 						</div>
 					</div>
