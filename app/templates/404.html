@@ -3,30 +3,45 @@
 {% block head %}
 {{ super() }}
 <style>
-    .nf-code { user-select: none; }
-    .nf-zero { display: inline-block; transition: transform .2s; }
-    .nf-zero.is-pressing { animation: nf-wobble .25s infinite; }
-    .nf-zero.is-hatched { transform: scale(0); }
-    @keyframes nf-wobble { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
     #nf-board { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .6s; }
     #nf-board.is-on { opacity: 1; }
-    .nf-wrap { position: relative; z-index: 1; }
-    .nf-hud { font-size: .85rem; color: var(--bs-secondary-color); min-height: 1.4em; }
+    .nf-wrap { position: relative; z-index: 1; min-height: calc(100vh - 160px); display: flex; align-items: center; justify-content: center; }
+    .nf-card {
+        text-align: center; max-width: 440px; width: 100%; padding: 2.5rem 2rem 2rem;
+        border: 1px solid var(--bs-border-color); border-radius: 12px; background: var(--bs-body-bg);
+        box-shadow: 0 1px 2px rgba(7,13,71,.06), 0 2px 8px rgba(7,13,71,.06);
+    }
+    [data-bs-theme="dark"] .nf-card { box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+    .nf-code {
+        font-size: 5.5rem; font-weight: 700; line-height: 1; letter-spacing: .04em; margin: 0 0 .75rem;
+        color: var(--fi-accent, #1f3763); user-select: none;
+    }
+    .nf-zero { display: inline-block; transition: transform .25s; }
+    .nf-zero.is-pressing { animation: nf-wobble .22s infinite; }
+    .nf-zero.is-hatched { transform: scale(0); }
+    @keyframes nf-wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+    .nf-title { font-size: 1.15rem; font-weight: 600; margin-bottom: .35rem; }
+    .nf-text { color: var(--bs-secondary-color); font-size: .92rem; margin-bottom: 1.25rem; }
+    .nf-hud { font-size: .8rem; color: var(--bs-secondary-color); min-height: 1.3em; margin-bottom: .75rem; }
+    .nf-actions { display: flex; gap: .5rem; justify-content: center; }
+    .nf-actions .btn { border-radius: 8px; }
+    #nf-board.is-on + .nf-wrap .nf-card { background: color-mix(in srgb, var(--bs-body-bg) 55%, transparent); transition: background-color .6s; }
     @media (prefers-reduced-motion: reduce) { .nf-zero.is-pressing { animation: none; } }
 </style>
 {% endblock %}
 
 {% block content %}
 <canvas id="nf-board"></canvas>
-<div class="d-flex align-items-center justify-content-center vh-100 nf-wrap">
-    <div class="text-center">
-        <h1 class="display-1 fw-bold nf-code">4<span class="nf-zero" id="nf-zero">0</span>4</h1>
-        <p class="fs-3"> <span class="text-danger">Opps!</span> Page not found.</p>
-        <p class="lead">
-            The page you're looking for doesn't exist.
-            </p>
-        <div class="nf-hud mb-2" id="nf-hud"></div>
-        <a href="/" class="btn btn-primary">Go home</a>
+<div class="nf-wrap">
+    <div class="nf-card">
+        <div class="nf-code">4<span class="nf-zero" id="nf-zero">0</span>4</div>
+        <div class="nf-title">Page not found</div>
+        <div class="nf-text">The page you're looking for doesn't exist or has been moved.</div>
+        <div class="nf-hud" id="nf-hud"></div>
+        <div class="nf-actions">
+            <button type="button" class="btn btn-outline-secondary" onclick="history.back()"><i class="fa-solid fa-arrow-left me-1"></i> Back</button>
+            <a href="/" class="btn btn-primary"><i class="fa-solid fa-house me-1"></i> Go home</a>
+        </div>
     </div>
 </div>
 {% endblock %}
@@ -35,15 +50,18 @@
 {{ super() }}
 <script>
 (function () {
-    // Hold the middle digit for two seconds. Delegated: Vue re-renders the content after this runs.
+    // Hold the middle digit. Delegated: Vue re-renders the content after this runs.
     const $ = id => document.getElementById(id)
     let hold = null, game = false
 
     document.addEventListener('pointerdown', e => {
         if (game || !e.target.closest || !e.target.closest('#nf-zero')) return
         e.preventDefault()
-        $('nf-zero').classList.add('is-pressing')
-        hold = setTimeout(() => { $('nf-zero').classList.replace('is-pressing', 'is-hatched'); game = true; start() }, 2000)
+        // 2 s of nothing, then it shakes, then 2 s more
+        hold = setTimeout(() => {
+            $('nf-zero').classList.add('is-pressing')
+            hold = setTimeout(() => { $('nf-zero').classList.replace('is-pressing', 'is-hatched'); game = true; start() }, 2000)
+        }, 2000)
     })
     const release = () => { clearTimeout(hold); const z = $('nf-zero'); if (z) z.classList.remove('is-pressing') }
     document.addEventListener('pointerup', release)
