@@ -101,6 +101,44 @@
         }
     }
 
+    // Case page: pedal on the creation date (its icon, then its value, three times in a row)
+    ;(function () {
+        let steps = 0, idle = null, busy = false
+        document.addEventListener('click', e => {
+            if (busy || reduce || !e.target.closest) return
+            const el = e.target.closest('.case-meta-item[title^="Created"]')
+            const side = !el ? null : e.target.closest('i') ? 0 : e.target.closest('.meta-value') ? 1 : null
+            if (side === null) { steps = 0; return }
+            steps = side === steps % 2 ? steps + 1 : (side === 0 ? 1 : 0)
+            clearTimeout(idle); idle = setTimeout(() => steps = 0, 3000)
+            if (steps >= 6) { steps = 0; busy = true; ride(() => busy = false) }
+        })
+        function ride(done) {
+            // Rides along the row of the creation date: over the case card, under the navbar and menus
+            const row = document.querySelector('.case-meta-grid') || document.querySelector('.case-meta-item[title^="Created"]')
+            const b = document.createElement('div')
+            b.textContent = '🚲'
+            b.title = 'Dring dring'
+            b.style.cssText = 'position:fixed;left:0;top:0;z-index:999;font-size:26px;line-height:1;pointer-events:none;' +
+                'filter:drop-shadow(0 2px 2px rgba(0,0,0,.2))'
+            const bell = document.createElement('span')
+            bell.textContent = 'dring dring'
+            bell.style.cssText = 'position:absolute;bottom:30px;left:0;font-size:11px;white-space:nowrap;padding:1px 6px;' +
+                'border-radius:8px;background:var(--bs-body-bg);color:var(--bs-secondary-color);border:1px solid var(--bs-border-color);opacity:0;transition:opacity .3s'
+            b.appendChild(bell)
+            document.body.appendChild(b)
+            const t0 = performance.now(), dur = 7000
+            ;(function frame(now) {
+                const p = Math.min(1, (now - t0) / dur), r = row.getBoundingClientRect()
+                const x = innerWidth - p * (innerWidth + 60), bob = Math.floor((now - t0) / 180) % 2 ? -2 : 0
+                b.style.transform = `translate(${x}px, ${r.top + r.height / 2 - 18 + bob}px)`
+                bell.style.opacity = p > .2 && p < .45 ? 1 : 0
+                if (p < 1 && b.isConnected) requestAnimationFrame(frame)
+            })(t0)
+            setTimeout(() => { b.remove(); done() }, dur)
+        }
+    })()
+
     // For the curious ones with the developer tools open (not-found page only)
     if (document.getElementById('nf-zero')) setTimeout(() => console.log(
         '%c  __ _               _       _       _ \n / _| | _____      _(_)_ __ | |_ ___| |\n| |_| |/ _ \\ \\ /\\ / / | \'_ \\| __/ _ \\ |\n|  _| | (_) \\ V  V /| | | | | ||  __/ |\n|_| |_|\\___/ \\_/\\_/ |_|_| |_|\\__\\___|_|\n' +
