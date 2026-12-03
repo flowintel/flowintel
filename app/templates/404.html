@@ -3,12 +3,51 @@
 {% block content %}
 <div class="d-flex align-items-center justify-content-center vh-100">
     <div class="text-center">
-        <h1 class="display-1 fw-bold">404</h1>
+        <h1 class="display-1 fw-bold" id="nf-code" style="user-select:none">404</h1>
         <p class="fs-3"> <span class="text-danger">Opps!</span> Page not found.</p>
-        <p class="lead">
+        <p class="lead" id="nf-lead">
             The page you're looking for doesn't exist.
             </p>
         <a href="/" class="btn btn-primary">Go home</a>
     </div>
 </div>
+
+{% endblock %}
+
+{% block script %}
+{{ super() }}
+<script>
+(function () {
+    // Three clicks on the code: a short bug hunt
+    // Delegated: Vue re-renders the page content after this script runs
+    const lead = () => document.getElementById('nf-lead')
+    let n = 0, t, on = false
+    document.addEventListener('click', e => {
+        if (!e.target.closest || !e.target.closest('#nf-code')) return
+        clearTimeout(t); t = setTimeout(() => n = 0, 800)
+        if (++n < 3 || on) return
+        n = 0; on = true
+        let score = 0, left = 15
+        const old = lead().textContent
+        const tick = () => lead().textContent = `🐞 Bugs squashed: ${score} · ${left}s left`
+        tick()
+        const spawn = setInterval(() => {
+            const b = document.createElement('button')
+            b.type = 'button'; b.textContent = '🐞'; b.title = 'Squash'
+            b.style.cssText = `position:fixed;z-index:1500;border:0;background:none;font-size:28px;cursor:crosshair;` +
+                `left:${10 + Math.random() * 80}vw;top:${15 + Math.random() * 70}vh`
+            b.onclick = () => { score++; tick(); b.textContent = '💥'; b.disabled = true; setTimeout(() => b.remove(), 250) }
+            document.body.appendChild(b)
+            setTimeout(() => b.remove(), 1100)
+        }, 550)
+        const clock = setInterval(() => {
+            if (--left > 0) return tick()
+            clearInterval(spawn); clearInterval(clock); on = false
+            lead().textContent = score >= 15 ? `${score} bugs! Hired as lead analyst. 🏆`
+                : score >= 7 ? `${score} bugs. Not bad, junior analyst.` : `${score} bugs… the page is still missing, though.`
+            setTimeout(() => lead().textContent = old, 5000)
+        }, 1000)
+    })
+})()
+</script>
 {% endblock %}
