@@ -485,13 +485,13 @@ export default {
 			</span>
 			<span v-else class="cl-none">—</span>
 		</span>
-		<span class="ct-tcell-users" :title="task.users.map(u => ((u.first_name || '') + ' ' + (u.last_name || '')).trim()).join(', ') || 'No one assigned'">
+		<span class="ct-tcell-users ct-hide-sm" :title="task.users.map(u => ((u.first_name || '') + ' ' + (u.last_name || '')).trim()).join(', ') || 'No one assigned'">
 			<span v-if="task.users.length" class="ma-users tg-fit" v-tag-fit="{ popover: true, title: 'Assignees' }">
 				<user_chip v-for="user in task.users" :key="user.id" :user="user" size="sm"></user_chip>
 			</span>
 			<span v-else class="cl-none">—</span>
 		</span>
-		<span>
+		<span class="ct-hide-sm">
 			<span v-if="task.deadline" :class="['cl-deadline', task_due.state]" :title="task_due.title"><i class="fa-solid fa-hourglass-half"></i>[[ endOf(task.deadline) ]]</span>
 			<span v-else class="cl-none">—</span>
 		</span>

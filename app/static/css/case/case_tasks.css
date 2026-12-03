@@ -465,12 +465,6 @@ body.ct-col-resizing, body.ct-col-resizing * { cursor: col-resize !important; us
     grid-template-columns: 22px 52px minmax(110px, 1fr) var(--ct-w-status, 175px) var(--ct-w-tags, 280px) var(--ct-w-users, 200px)
         var(--ct-w-deadline, 155px) var(--ct-w-content, 215px) var(--ct-w-modified, 140px) 212px; }
 .ct-trow .cl-counts { flex-wrap: nowrap; }
-/* medium widths: title, status, assignees, deadline, actions (the title keeps the room left) */
-@media (max-width: 1400px) {
-    .ct-thead, .ct-trow { grid-template-columns: 22px 48px minmax(140px, 1fr) var(--ct-w-status, 150px) var(--ct-w-users, 160px) var(--ct-w-deadline, 140px) 212px; }
-    .ct-hide-md { display: none !important; }
-}
-/* below 992px the page shows the cards instead (case_view.html, shown_task_view) */
 
 /* Tasks folded: only the title bar is left */
 .ct-section.is-folded { min-height: 0 !important; }
@@ -527,3 +521,23 @@ body.ct-col-resizing, body.ct-col-resizing * { cursor: col-resize !important; us
 .ct-note-del:hover { color: #fff; background: var(--bs-danger); border-color: var(--bs-danger); }
 .ct-note-export { border-radius: 10px; padding: 4px; box-shadow: 0 10px 28px rgba(7, 13, 71, .15); }
 .ct-note-export .dropdown-item { border-radius: 7px; font-size: .86rem; }
+
+/* ── Tasks table: columns follow the width of the tasks section, not the window, and never overflow ──
+   full (> 1400px): every column · medium: title, status, assignees, deadline, actions ·
+   small: title, status, actions · under 760px the page shows the cards (case_view.html, task_narrow) */
+#task-collapse { container: tasks / inline-size; }
+.ct-thead, .ct-trow {
+    grid-template-columns: 22px 52px minmax(140px, 1fr) minmax(0, var(--ct-w-status, 175px)) minmax(0, var(--ct-w-tags, 280px))
+        minmax(0, var(--ct-w-users, 200px)) minmax(0, var(--ct-w-deadline, 155px)) minmax(0, var(--ct-w-content, 215px))
+        minmax(0, var(--ct-w-modified, 140px)) 212px; }
+.ct-trow > *:not(.ct-actions) { min-width: 0; overflow: hidden; }
+.ct-trow .cl-status, .ct-trow .cl-deadline { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@container tasks (max-width: 1400px) {
+    .ct-thead, .ct-trow { grid-template-columns: 22px 44px minmax(140px, 1fr) minmax(0, var(--ct-w-status, 150px))
+        minmax(0, var(--ct-w-users, 160px)) minmax(0, var(--ct-w-deadline, 140px)) 212px; }
+    .ct-hide-md { display: none !important; }
+}
+@container tasks (max-width: 1050px) {
+    .ct-thead, .ct-trow { grid-template-columns: 22px 44px minmax(120px, 1fr) minmax(0, var(--ct-w-status, 150px)) 212px; }
+    .ct-hide-sm { display: none !important; }
+}
