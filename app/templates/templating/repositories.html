@@ -5,6 +5,10 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/loading_overlay.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/theme-bridge.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/repositories.css') }}">
 
 {{ super() }}
 {%endblock%}
@@ -17,452 +21,258 @@
         {{ header_search('Search by name or URL') }}
         {{ header_link('Scan', icon='fa-solid fa-magnifying-glass-location', title='Scan modules/repositories for cloned repositories', attrs='@click="scanRepositories"') }}
         {{ header_link('manifest.json', icon='fa-solid fa-file-code', title='What does manifest.json look like?', attrs='data-bs-toggle="modal" data-bs-target="#manifestModal"') }}
+        {{ header_link('Case template', icon='fa-solid fa-file-code', title='What does a case template file look like?', attrs='data-bs-toggle="modal" data-bs-target="#caseTemplateFormatModal"') }}
+        {{ header_link('Task template', icon='fa-solid fa-file-code', title='What does a task template file look like?', attrs='data-bs-toggle="modal" data-bs-target="#taskTemplateFormatModal"') }}
         {{ header_button('New repository', title='Add a repository', attrs='data-bs-toggle="modal" data-bs-target="#repoFormModal" @click="openAdd"') }}
     {% endif %}
 {% endcall %}
 
 
-<div class="mb-4">
-    <a class="text-muted small text-decoration-none d-inline-flex align-items-center gap-1 mb-2"
-       data-bs-toggle="collapse" href="#repoHelpBlock" role="button"
-       aria-expanded="false" aria-controls="repoHelpBlock">
-        <i class="fa-solid fa-circle-question me-1"></i>Help &amp; icon legend
-        <i class="fa-solid fa-chevron-down fa-2xs ms-1"></i>
-    </a>
+<div class="rp-help mb-3">
+    <button type="button" class="btn btn-link btn-sm rp-help-toggle" data-bs-toggle="collapse" data-bs-target="#repoHelpBlock"
+            aria-expanded="false" aria-controls="repoHelpBlock">
+        <i class="fa-solid fa-circle-question me-1"></i>Help &amp; icon legend <i class="fa-solid fa-chevron-down fa-2xs ms-1"></i>
+    </button>
     <div class="collapse" id="repoHelpBlock">
-    <div class="alert alert-gdpr alert-dismissible py-3 mb-3" role="alert" style="border-radius: 12px;">
-        <div class="d-flex align-items-start gap-3">
-            <i class="fa-solid fa-circle-info fa-lg mt-1 flex-shrink-0"></i>
-            <div>
-                <strong>Before adding a repository</strong>, clone it to the server first:
-                <code class="d-block mt-1 mb-2 user-select-all">git clone &lt;URL&gt; modules/repositories/&lt;name&gt;</code>
-                Then click <i class="fa-solid fa-plus fa-sm mx-1"></i> above, enter a name and the local path (e.g. <code>modules/repositories/my-repo</code>).
-                Use <i class="fa-solid fa-arrows-rotate fa-xs mx-1"></i> <strong>Sync</strong> on a repository to scan its templates and make them available for import.
-                <div class="mt-2">
-                    <strong>Note:</strong> you cannot directly add a template to a remote repository. To contribute one, open a pull request on the remote repository with the template file (JSON export) from your local instance.
-                </div>
-            </div>
-        </div>
-        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-    </div>
-
-    <div class="row g-3">
-        <div class="col-12 col-md-6">
-            <div class="card border-0 bg-light rounded-3 h-100">
-                <div class="card-body py-3 px-3">
-                    <h6 class="fw-semibold mb-2 text-muted" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em;">
-                        <i class="fa-solid fa-code-branch me-2"></i>Repository actions
-                    </h6>
-                    <div class="d-flex flex-column gap-2" style="font-size: 0.82rem;">
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-outline-secondary btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-tower-broadcast fa-xs fa-fw"></i></button>
-                            <span><strong>Check</strong>: verify the local path and validate <code>manifest.json</code></span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-outline-info btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-arrows-rotate fa-xs fa-fw"></i></button>
-                            <span><strong>Sync</strong>: re-scan the repository and refresh the template list</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-primary btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-pen-to-square fa-xs fa-fw"></i></button>
-                            <span><strong>Edit</strong>: update the repository name, URL or local path</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-danger btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-trash fa-xs fa-fw"></i></button>
-                            <span><strong>Delete</strong>: remove the repository from Flowintel</span>
-                        </div>
+        <div class="rp-help-card">
+            <div class="rp-help-intro">
+                <span class="fi-modal-icon"><i class="fa-solid fa-circle-info"></i></span>
+                <div>
+                    <strong>Before adding a repository</strong>, clone it to the server first:
+                    <code class="d-block mt-1 mb-2 user-select-all">git clone &lt;URL&gt; modules/repositories/&lt;name&gt;</code>
+                    Then use <strong>New repository</strong> above, enter a name and the local path (e.g. <code>modules/repositories/my-repo</code>).
+                    Use <i class="fa-solid fa-arrows-rotate fa-xs mx-1"></i><strong>Sync</strong> on a repository to scan its templates and make them available for import.
+                    <div class="mt-2">
+                        <strong>Note:</strong> you cannot directly add a template to a remote repository. To contribute one, open a pull request on the remote repository with the template file (JSON export) from your local instance.
                     </div>
                 </div>
             </div>
-        </div>
-        <div class="col-12 col-md-6">
-            <div class="card border-0 bg-light rounded-3 h-100">
-                <div class="card-body py-3 px-3">
-                    <h6 class="fw-semibold mb-2 text-muted" style="font-size: 0.72rem; text-transform: uppercase; letter-spacing: .05em;">
-                        <i class="fa-solid fa-file-code me-2"></i>Template actions
-                    </h6>
-                    <div class="d-flex flex-column gap-2" style="font-size: 0.82rem;">
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-outline-secondary btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-eye fa-xs fa-fw"></i></button>
-                            <span><strong>View</strong>: preview the raw template JSON from the repository</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-outline-secondary btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-code-compare fa-xs fa-fw"></i></button>
-                            <span><strong>Diff</strong>: compare the repository version with your local copy</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-outline-primary btn-sm py-0 px-2 flex-shrink-0 disabled" style="min-width:28px;pointer-events:none;"><i class="fa-solid fa-arrows-rotate fa-xs fa-fw"></i></button>
-                            <span><strong>Refresh</strong>: re-import to update an already-imported template</span>
-                        </div>
-                        <div class="d-flex align-items-center gap-2">
-                            <button class="btn btn-outline-success btn-sm py-0 px-2 flex-shrink-0 disabled" style="pointer-events:none;font-size:0.72rem;"><i class="fa-solid fa-cloud-arrow-down fa-xs me-1"></i>Import</button>
-                            <span><strong>Import</strong>: add this template to Flowintel for the first time</span>
-                        </div>
-                    </div>
+            <div class="rp-legend">
+                <div>
+                    <span class="ct-tab-sub"><i class="fa-solid fa-code-branch"></i>Repository actions</span>
+                    <div class="rp-legend-row"><span class="ct-icon-btn " aria-hidden="true"><i class="fa-solid fa-tower-broadcast"></i></span><span><strong>Check</strong>: verify the local path and validate <code>manifest.json</code></span></div>
+                    <div class="rp-legend-row"><span class="ct-icon-btn " aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></span><span><strong>Sync</strong>: re-scan the repository and refresh the template list</span></div>
+                    <div class="rp-legend-row"><span class="ct-icon-btn ct-act ct-act--edit" aria-hidden="true"><i class="fa-solid fa-pen-to-square"></i></span><span><strong>Edit</strong>: update the repository name, URL or local path</span></div>
+                    <div class="rp-legend-row"><span class="ct-icon-btn ct-icon-btn--danger" aria-hidden="true"><i class="fa-solid fa-trash"></i></span><span><strong>Delete</strong>: remove the repository from Flowintel</span></div>
+                </div>
+                <div>
+                    <span class="ct-tab-sub"><i class="fa-solid fa-file-code"></i>Template actions</span>
+                    <div class="rp-legend-row"><span class="ct-icon-btn " aria-hidden="true"><i class="fa-solid fa-eye"></i></span><span><strong>View</strong>: preview the raw template JSON from the repository</span></div>
+                    <div class="rp-legend-row"><span class="ct-icon-btn " aria-hidden="true"><i class="fa-solid fa-code-compare"></i></span><span><strong>Diff</strong>: compare the repository version with your local copy</span></div>
+                    <div class="rp-legend-row"><span class="ct-icon-btn " aria-hidden="true"><i class="fa-solid fa-arrows-rotate"></i></span><span><strong>Refresh</strong>: re-import to update an already-imported template</span></div>
+                    <div class="rp-legend-row"><span class="btn btn-sm btn-outline-success rp-import" aria-hidden="true"><i class="fa-solid fa-cloud-arrow-down me-1"></i>Import</span><span><strong>Import</strong>: add this template to Flowintel for the first time</span></div>
                 </div>
             </div>
         </div>
-    </div>
     </div>
 </div>
 
-<div class="case-core-style">
+<div class="ct-section">
     <loading_overlay v-if="loading" :loading="true" :empty="true" label="Loading repositories…">
         <template #skeleton>
-            <div v-for="i in 3" :key="i" class="border rounded-4 p-3 mb-3 d-flex justify-content-between align-items-center">
+            <div class="lo-page"><div v-for="i in 12" :key="i" class="border rounded-4 p-3 mb-3 d-flex justify-content-between align-items-center">
                 <div style="flex:1">
-                    <span class="lo-sk" :style="{ width: (40 - i * 5) + '%' }"></span>
+                    <span class="lo-sk" :style="{ width: (25 + (i * 11) % 30) + '%' }"></span>
                     <span class="lo-sk lo-sk-sm" style="width:55%"></span>
                 </div>
                 <div class="d-flex gap-2"><span v-for="j in 3" :key="j" class="lo-sk lo-sk-pill" style="width:34px; height:30px"></span></div>
             </div>
+        </div>
         </template>
     </loading_overlay>
 
-    <div v-else-if="filtered.length === 0" class="text-muted text-center py-4">
-        <i class="fa-solid fa-circle-info me-1"></i>No repositories configured yet.
-    </div>
+    <empty_state v-else-if="filtered.length === 0" icon="fa-solid fa-code-branch"
+                 :title="repos.length ? 'No repository matching your search' : 'No repository yet'"
+                 :hint="repos.length ? 'Change the search to see more.' : 'Clone a template repository on the server, then add it here.'">
+        <button v-if="!repos.length" type="button" class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#repoFormModal" @click="openAdd">
+            <i class="fa-solid fa-plus me-1"></i> New repository
+        </button>
+    </empty_state>
 
     <template v-else>
-        <div v-for="repo in filtered" :key="repo.id" class="list-group mb-3">
-
-            <div style="display: flex;"
-                 :style="{
-                     'border-top-left-radius':     '15px',
-                     'border-top-right-radius':    '15px',
-                     'border-bottom-left-radius':  expanded.has(repo.id) ? '0' : '15px',
-                     'border-bottom-right-radius': expanded.has(repo.id) ? '0' : '15px'
-                 }">
-
-                <a class="list-group-item list-group-item-action case-index-list"
-                   style="cursor: pointer;"
-                   :style="{
-                       'border-bottom-left-radius': expanded.has(repo.id) ? '0' : '15px',
-                       'border-bottom':             expanded.has(repo.id) ? 'none' : ''
-                   }"
-                   @click="toggleExpand(repo)">
-                    <div class="d-flex w-100 justify-content-between align-items-start">
-                        <h5 class="mb-1 fi-list-title">
-                            <i class="fa-solid fa-angle-right fa-sm me-2" style="color: #6c757d;"
-                               :class="{'fa-angle-down': expanded.has(repo.id)}"></i>
-                            [[repo.name]]
-                            <span v-if="connectivity[repo.id] === 'ok'"
-                                  class="badge bg-success-subtle text-success border border-success-subtle ms-2 fw-normal small">
-                                <i class="fa-solid fa-circle-check me-1"></i>manifest.json valid
-                            </span>
-                            <span v-else-if="connectivity[repo.id] === 'error'"
-                                  class="badge bg-danger-subtle text-danger border border-danger-subtle ms-2 fw-normal small">
-                                <i class="fa-solid fa-circle-xmark me-1"></i>manifest.json invalid
-                            </span>
-                            <span v-else-if="connectivity[repo.id] === 'checking'" class="ms-2">
-                                <span class="spinner-border spinner-border-sm text-secondary align-middle" role="status"></span>
-                            </span>
-                        </h5>
+        <div v-for="repo in filtered" :key="repo.id" class="ct-item rp-item" :class="{ 'is-open': expanded.has(repo.id) }">
+            <div class="ct-head">
+                <div class="ct-main" role="button" tabindex="0" @click="toggleExpand(repo)" @keydown.enter.self="toggleExpand(repo)">
+                    <div class="ct-title-row">
+                        <i class="fa-solid fa-angle-right ct-chevron"></i>
+                        <span class="ct-title">[[repo.name]]</span>
+                        <span v-if="connectivity[repo.id] === 'ok'" class="cl-status cl-status--success"><i class="fa-solid fa-circle-check"></i>manifest.json valid</span>
+                        <span v-else-if="connectivity[repo.id] === 'error'" class="cl-status cl-status--danger"><i class="fa-solid fa-circle-xmark"></i>manifest.json invalid</span>
+                        <span v-else-if="connectivity[repo.id] === 'checking'" class="spinner-border spinner-border-sm text-secondary" role="status"></span>
                     </div>
-                    <div class="d-flex flex-wrap gap-3 mt-1">
-                        <small v-if="repo.url" class="text-muted">
-                            <i class="fa-solid fa-link fa-xs me-1"></i>
-                            <span class="text-truncate" style="max-width: 350px; display: inline-block; vertical-align: bottom;">[[repo.url]]</span>
-                        </small>
-                        <small v-if="repo.description" class="text-muted">
-                            <i class="fa-solid fa-align-left fa-xs me-1"></i>[[repo.description]]
-                        </small>
+                    <div class="ct-meta">
+                        <span v-if="repo.url" :title="repo.url" class="rp-url"><i class="fa-solid fa-link"></i>[[repo.url]]</span>
+                        <span v-if="repo.version != null" title="Version"><i class="fa-solid fa-code-branch"></i>v[[repo.version]]</span>
+                        <span :title="'Added ' + repo.creation_date"><i class="fa-solid fa-calendar-plus"></i>Added [[repo.creation_date]]</span>
+                        <span v-if="repo.uuid" :title="repo.uuid"><i class="misp-icon misp-icon-attribute misp-simple"></i><code class="ctl-uuid">[[repo.uuid]]</code></span>
                     </div>
-                    <div class="d-flex flex-wrap gap-3 mt-1">
-                        <small v-if="repo.uuid" class="text-muted">
-                            <i class="misp-icon misp-icon-attribute misp-simple fa-xs me-1"></i><code class="small">[[repo.uuid]]</code>
-                        </small>
-                        <small v-if="repo.version != null" class="text-muted">
-                            <i class="misp-icon misp-icon-tag misp-simple fa-xs me-1"></i>v[[repo.version]]
-                        </small>
-                        <small class="text-muted">
-                            <i class="fa-solid fa-calendar fa-xs me-1"></i>Added [[repo.creation_date]]
-                        </small>
-                    </div>
-                    <div class="mt-2">
+                    <div v-if="repo.description" class="ct-desc">[[repo.description]]</div>
+                    <div class="ct-foot">
                         <div class="form-check form-switch mb-0" @click.stop>
-                            <input class="form-check-input" type="checkbox"
-                                   :id="'repo_custom_tags_' + repo.id"
-                                   v-model="repoImportCreateCustomTags[repo.id]">
-                            <label class="form-check-label small text-muted"
-                                   :for="'repo_custom_tags_' + repo.id">
-                                Create custom tags from JSON
-                            </label>
+                            <input class="form-check-input" type="checkbox" :id="'repo_custom_tags_' + repo.id" v-model="repoImportCreateCustomTags[repo.id]">
+                            <label class="form-check-label small text-body-secondary" :for="'repo_custom_tags_' + repo.id">Create custom tags from JSON</label>
+                        </div>
+                        <div class="ct-actions" @click.stop @keydown.stop>
+                            <button class="ct-icon-btn"
+                                    :title="connectivity[repo.id] === 'ok' ? 'manifest.json valid — click to recheck' : connectivity[repo.id] === 'error' ? 'Check failed — click to recheck' : 'Check manifest.json'"
+                                    :disabled="connectivity[repo.id] === 'checking'" @click="checkConnectivity(repo)">
+                                <span v-if="connectivity[repo.id] === 'checking'" class="spinner-border spinner-border-sm" role="status"></span>
+                                <i v-else class="fa-solid fa-tower-broadcast"></i>
+                            </button>
+                            <button class="ct-icon-btn" title="Sync — fetch the latest templates from the repository"
+                                    :disabled="refreshing[repo.id]" @click="refreshRemote(repo)">
+                                <span v-if="refreshing[repo.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                <i v-else class="fa-solid fa-arrows-rotate"></i>
+                            </button>
+                            <button class="ct-icon-btn ct-act ct-act--edit" title="Edit repository" data-bs-toggle="modal" data-bs-target="#repoFormModal" @click="openEdit(repo)">
+                                <i class="fa-solid fa-pen-to-square"></i>
+                            </button>
+                            <button class="ct-icon-btn ct-icon-btn--danger" title="Delete repository" data-bs-toggle="modal" :data-bs-target="'#deleteModal_'+repo.id">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
                         </div>
                     </div>
-                </a>
-
-                <div class="d-flex flex-column"
-                     :style="{
-                         'border-bottom':              expanded.has(repo.id) ? 'none' : '',
-                         'border-bottom-right-radius': expanded.has(repo.id) ? '0' : '15px'
-                     }">
-                    <button class="btn btn-outline-secondary btn-sm flex-fill"
-                            :title="connectivity[repo.id] === 'ok'      ? 'manifest.json valid — click to recheck' :
-                                    connectivity[repo.id] === 'error'   ? 'Check failed — click to recheck' :
-                                    'Check manifest.json'"
-                            :disabled="connectivity[repo.id] === 'checking'"
-                            @click.stop="checkConnectivity(repo)">
-                        <span v-if="connectivity[repo.id] === 'checking'"
-                              class="spinner-border spinner-border-sm" role="status"></span>
-                        <i v-else class="fa-solid fa-tower-broadcast fa-fw"></i>
-                    </button>
-                    <button class="btn btn-outline-info btn-sm flex-fill"
-                            title="Refresh remote — fetch latest templates from the repository"
-                            :disabled="refreshing[repo.id]"
-                            @click.stop="refreshRemote(repo)">
-                        <span v-if="refreshing[repo.id]"
-                              class="spinner-border spinner-border-sm" role="status"></span>
-                        <i v-else class="fa-solid fa-arrows-rotate fa-fw"></i>
-                    </button>
-                    <button class="btn btn-primary btn-sm flex-fill"
-                            title="Edit repository"
-                            data-bs-toggle="modal" data-bs-target="#repoFormModal"
-                            @click.stop="openEdit(repo)">
-                        <i class="fa-solid fa-pen-to-square fa-fw"></i>
-                    </button>
-                    <button class="btn btn-danger btn-sm flex-fill"
-                            title="Delete repository"
-                            data-bs-toggle="modal" :data-bs-target="'#deleteModal_'+repo.id"
-                            @click.stop>
-                        <i class="fa-solid fa-trash fa-fw"></i>
-                    </button>
                 </div>
             </div>
 
-            <div v-if="expanded.has(repo.id)"
-                 class="list-group-item"
-                 style="border-top: none; border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; background-color: #f8f9fa; padding: 20px;">
-                <div class="row g-4">
+            <div v-if="expanded.has(repo.id)" class="ct-panel rp-panel">
 
-                    <div class="col-12 col-md-6">
-                        <h6 class="fw-semibold mb-3">
-                            <i class="fa-solid fa-folder-open me-2 text-primary"></i>Case templates
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal ms-1">[[( entries[repo.id]?.case ?? []).length]]</span>
-                        </h6>
-                        <div class="list-group list-group-flush border rounded overflow-hidden">
-                            <div v-if="entries[repo.id]?.loading" class="list-group-item text-center text-muted py-3" style="font-size:0.8rem;">
-                                <span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading templates…
-                            </div>
-                            <div v-else-if="!(entries[repo.id]?.case ?? []).length" class="list-group-item text-muted text-center py-3" style="font-size:0.8rem;">
-                                <i class="fa-solid fa-folder-open fa-sm me-1"></i>No case templates found — click <i class="fa-solid fa-arrows-rotate fa-xs"></i> to scan
-                            </div>
-                            <div v-for="tpl in (entries[repo.id]?.case ?? [])" :key="tpl.uuid"
-                                 class="list-group-item bg-white px-3 py-2"
-                                 :class="{'border-start border-warning border-3': tpl.localNewer}">
-                                <div class="d-flex align-items-start justify-content-between gap-2">
-                                    <div class="overflow-hidden">
-                                        <div class="fw-semibold small text-truncate">[[tpl.title]]</div>
-                                        <div class="text-muted d-flex align-items-center gap-2 flex-wrap" style="font-size:0.7rem;">
-                                            <code class="text-truncate" style="max-width:180px;">[[tpl.uuid]]</code>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal" style="font-size:0.65rem;">
-                                                <i class="fa-solid fa-cloud fa-xs me-1"></i>v[[tpl.version]]
-                                            </span>
-                                            <span v-if="tpl.local"
-                                                  class="badge fw-normal"
-                                                  :class="tpl.localNewer ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-success-subtle text-success border border-success-subtle'"
-                                                  style="font-size:0.65rem;">
-                                                <i class="fa-solid fa-hard-drive fa-xs me-1"></i>v[[tpl.localVersion]]
-                                            </span>
-                                        </div>
-                                        <div v-if="tpl.localNewer" class="mt-1 d-flex align-items-center gap-1" style="font-size:0.7rem;">
-                                            <i class="fa-solid fa-triangle-exclamation text-warning"></i>
-                                            <span class="text-warning-emphasis">Local copy (v[[tpl.localVersion]]) is newer than remote (v[[tpl.version]]). Refreshing will overwrite it.</span>
-                                        </div>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                                        <span v-if="tpl.localNewer"
-                                              class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal"
-                                              style="font-size:0.65rem;">
-                                            <i class="fa-solid fa-arrow-up fa-xs me-1"></i>Local newer
-                                        </span>
-                                        <span v-else-if="tpl.local"
-                                              class="badge bg-success-subtle text-success border border-success-subtle fw-normal"
-                                              style="font-size:0.65rem;">
-                                            <i class="fa-solid fa-circle-check me-1"></i>Local
-                                        </span>
-                                        <span v-else
-                                              class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal"
-                                              style="font-size:0.65rem;">
-                                            <i class="fa-solid fa-circle-xmark me-1"></i>Not local
-                                        </span>
-                                        <button class="btn btn-outline-secondary btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="View remote template"
-                                                @click.stop="viewEntry(tpl, repo)">
-                                            <i class="fa-solid fa-eye fa-xs"></i>
-                                        </button>
-                                        <button v-if="tpl.local"
-                                                class="btn btn-outline-secondary btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="Compare local vs remote"
-                                                :disabled="diffing[tpl.id]"
-                                                @click.stop="diffEntry(tpl, repo)">
-                                            <span v-if="diffing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
-                                            <i v-else class="fa-solid fa-code-compare fa-xs"></i>
-                                        </button>
-                                        <button v-if="tpl.localNewer"
-                                                class="btn btn-outline-warning btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                :title="'Refresh from remote — your local v' + tpl.localVersion + ' will be overwritten by v' + tpl.version"
-                                                :disabled="importing[tpl.id]"
-                                                @click.stop="importEntry(tpl, repo)">
-                                            <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
-                                            <i v-else class="fa-solid fa-arrows-rotate fa-xs"></i>
-                                        </button>
-                                        <button v-else-if="tpl.local"
-                                                class="btn btn-outline-primary btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="Refresh local copy"
-                                                :disabled="importing[tpl.id]"
-                                                @click.stop="importEntry(tpl, repo)">
-                                            <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
-                                            <i v-else class="fa-solid fa-arrows-rotate fa-xs"></i>
-                                        </button>
-                                        <button v-else
-                                                class="btn btn-outline-success btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="Import from remote"
-                                                :disabled="importing[tpl.id]"
-                                                @click.stop="importEntry(tpl, repo)">
-                                            <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm me-1" role="status"></span>
-                                            <i v-else class="fa-solid fa-cloud-arrow-down fa-xs me-1"></i>Import
-                                        </button>
-                                    </div>
+                <div class="task-section">
+                    <div class="task-section-header">
+                        <i class="fa-solid fa-folder-open fa-sm me-1"></i><span class="section-title">Case templates</span>
+                        <span class="ct-section-badge">[[ (entries[repo.id]?.case ?? []).length ]]</span>
+                    </div>
+                    <div class="task-section-body p-0">
+                        <div v-if="entries[repo.id]?.loading" class="rp-empty">
+                            <span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading templates…
+                        </div>
+                        <div v-else-if="!(entries[repo.id]?.case ?? []).length" class="rp-empty">
+                            <i class="fa-solid fa-folder-open fa-sm me-1"></i>No case templates found. Use <i class="fa-solid fa-arrows-rotate fa-xs mx-1"></i>Sync to scan.
+                        </div>
+                        <div v-for="tpl in (entries[repo.id]?.case ?? [])" :key="tpl.uuid"
+                             class="ct-row rp-entry" :class="{ 'is-newer': tpl.localNewer }">
+                            <div class="rp-entry-main">
+                                <div class="rp-entry-title" :title="tpl.title">[[tpl.title]]</div>
+                                <div class="rp-entry-meta">
+                                    <code class="ctl-uuid" :title="tpl.uuid">[[tpl.uuid]]</code>
+                                    <span class="rp-pill" title="Version in the repository"><i class="fa-solid fa-cloud"></i>v[[tpl.version]]</span>
+                                    
+                                    <span v-if="tpl.local" :class="['rp-pill', tpl.localNewer ? 'rp-pill--warning' : 'rp-pill--success']" title="Version on this instance"><i class="fa-solid fa-hard-drive"></i>v[[tpl.localVersion]]</span>
                                 </div>
+                                <div v-if="tpl.localNewer" class="rp-entry-warn">
+                                    <i class="fa-solid fa-triangle-exclamation"></i>Local copy (v[[tpl.localVersion]]) is newer than remote (v[[tpl.version]]). Refreshing will overwrite it.
+                                </div>
+                            </div>
+                            <div class="rp-entry-actions">
+                                <span v-if="tpl.localNewer" class="rp-pill rp-pill--warning"><i class="fa-solid fa-arrow-up"></i>Local newer</span>
+                                <span v-else-if="tpl.local" class="rp-pill rp-pill--success"><i class="fa-solid fa-circle-check"></i>Local</span>
+                                <span v-else class="rp-pill"><i class="fa-solid fa-circle-xmark"></i>Not local</span>
+                                <button class="ct-icon-btn" title="View remote template" @click.stop="viewEntry(tpl, repo)">
+                                    <i class="fa-solid fa-eye"></i>
+                                </button>
+                                <button v-if="tpl.local" class="ct-icon-btn" title="Compare local vs remote"
+                                        :disabled="diffing[tpl.id]" @click.stop="diffEntry(tpl, repo)">
+                                    <span v-if="diffing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                    <i v-else class="fa-solid fa-code-compare"></i>
+                                </button>
+                                <button v-if="tpl.localNewer" class="ct-icon-btn rp-btn-warning"
+                                        :title="'Refresh from remote — your local v' + tpl.localVersion + ' will be overwritten by v' + tpl.version"
+                                        :disabled="importing[tpl.id]" @click.stop="importEntry(tpl, repo)">
+                                    <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                    <i v-else class="fa-solid fa-arrows-rotate"></i>
+                                </button>
+                                <button v-else-if="tpl.local" class="ct-icon-btn" title="Refresh local copy"
+                                        :disabled="importing[tpl.id]" @click.stop="importEntry(tpl, repo)">
+                                    <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                    <i v-else class="fa-solid fa-arrows-rotate"></i>
+                                </button>
+                                <button v-else class="btn btn-sm btn-outline-success rp-import" title="Import from remote"
+                                        :disabled="importing[tpl.id]" @click.stop="importEntry(tpl, repo)">
+                                    <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                    <i v-else class="fa-solid fa-cloud-arrow-down me-1"></i>Import
+                                </button>
                             </div>
                         </div>
                     </div>
+                </div>
 
-                    <div class="col-12 col-md-6">
-                        <h6 class="fw-semibold mb-3">
-                            <i class="fa-solid fa-list-check me-2 text-primary"></i>Task templates
-                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle fw-normal ms-1">[[( entries[repo.id]?.task ?? []).length]]</span>
-                        </h6>
-                        <div class="list-group list-group-flush border rounded overflow-hidden">
-                            <div v-if="entries[repo.id]?.loading" class="list-group-item text-center text-muted py-3" style="font-size:0.8rem;">
-                                <span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading templates…
-                            </div>
-                            <div v-else-if="!(entries[repo.id]?.task ?? []).length" class="list-group-item text-muted text-center py-3" style="font-size:0.8rem;">
-                                <i class="fa-solid fa-list-check fa-sm me-1"></i>No task templates found — click <i class="fa-solid fa-arrows-rotate fa-xs"></i> to scan
-                            </div>
-                            <div v-for="tpl in (entries[repo.id]?.task ?? [])" :key="tpl.uuid + '_' + (tpl.parent_case_uuid || '')"
-                                 class="list-group-item bg-white px-3 py-2"
-                                 :class="{'border-start border-warning border-3': tpl.localNewer}">
-                                <div class="d-flex align-items-start justify-content-between gap-2">
-                                    <div class="overflow-hidden">
-                                        <div class="fw-semibold small text-truncate">[[tpl.title]]</div>
-                                        <div class="text-muted d-flex align-items-center gap-2 flex-wrap" style="font-size:0.7rem;">
-                                            <code class="text-truncate" style="max-width:180px;">[[tpl.uuid]]</code>
-                                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal" style="font-size:0.65rem;">
-                                                <i class="fa-solid fa-cloud fa-xs me-1"></i>v[[tpl.version]]
-                                            </span>
-                                            <span v-if="tpl.parent_case_uuid"
-                                                  class="badge bg-info-subtle text-info border border-info-subtle fw-normal"
-                                                  style="font-size:0.65rem;"
-                                                  :title="'Embedded in case: ' + tpl.parent_case_title">
-                                                <i class="fa-solid fa-folder-open fa-xs me-1"></i>[[tpl.parent_case_title]]
-                                            </span>
-                                            <span v-if="tpl.local"
-                                                  class="badge fw-normal"
-                                                  :class="tpl.localNewer ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-success-subtle text-success border border-success-subtle'"
-                                                  style="font-size:0.65rem;">
-                                                <i class="fa-solid fa-hard-drive fa-xs me-1"></i>v[[tpl.localVersion]]
-                                            </span>
-                                        </div>
-                                        <div v-if="tpl.localNewer" class="mt-1 d-flex align-items-center gap-1" style="font-size:0.7rem;">
-                                            <i class="fa-solid fa-triangle-exclamation text-warning"></i>
-                                            <span class="text-warning-emphasis">Local copy (v[[tpl.localVersion]]) is newer than remote (v[[tpl.version]]). Refreshing will overwrite it.</span>
-                                        </div>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-1 flex-shrink-0">
-                                        <span v-if="tpl.localNewer"
-                                              class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle fw-normal"
-                                              style="font-size:0.65rem;">
-                                            <i class="fa-solid fa-arrow-up fa-xs me-1"></i>Local newer
-                                        </span>
-                                        <span v-else-if="tpl.local"
-                                              class="badge bg-success-subtle text-success border border-success-subtle fw-normal"
-                                              style="font-size:0.65rem;">
-                                            <i class="fa-solid fa-circle-check me-1"></i>Local
-                                        </span>
-                                        <span v-else
-                                              class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal"
-                                              style="font-size:0.65rem;">
-                                            <i class="fa-solid fa-circle-xmark me-1"></i>Not local
-                                        </span>
-                                        <button class="btn btn-outline-secondary btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="View remote template"
-                                                @click.stop="viewEntry(tpl, repo)">
-                                            <i class="fa-solid fa-eye fa-xs"></i>
-                                        </button>
-                                        <button v-if="tpl.local"
-                                                class="btn btn-outline-secondary btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="Compare local vs remote"
-                                                :disabled="diffing[tpl.id]"
-                                                @click.stop="diffEntry(tpl, repo)">
-                                            <span v-if="diffing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
-                                            <i v-else class="fa-solid fa-code-compare fa-xs"></i>
-                                        </button>
-                                        <button v-if="tpl.localNewer"
-                                                class="btn btn-outline-warning btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                :title="'Refresh from remote — your local v' + tpl.localVersion + ' will be overwritten by v' + tpl.version"
-                                                :disabled="importing[tpl.id]"
-                                                @click.stop="importEntry(tpl, repo)">
-                                            <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
-                                            <i v-else class="fa-solid fa-arrows-rotate fa-xs"></i>
-                                        </button>
-                                        <button v-else-if="tpl.local"
-                                                class="btn btn-outline-primary btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="Refresh local copy"
-                                                :disabled="importing[tpl.id]"
-                                                @click.stop="importEntry(tpl, repo)">
-                                            <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
-                                            <i v-else class="fa-solid fa-arrows-rotate fa-xs"></i>
-                                        </button>
-                                        <button v-else
-                                                class="btn btn-outline-success btn-sm py-0 px-2"
-                                                style="font-size:0.72rem;"
-                                                title="Import from remote"
-                                                :disabled="importing[tpl.id]"
-                                                @click.stop="importEntry(tpl, repo)">
-                                            <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm me-1" role="status"></span>
-                                            <i v-else class="fa-solid fa-cloud-arrow-down fa-xs me-1"></i>Import
-                                        </button>
-                                    </div>
+                <div class="task-section">
+                    <div class="task-section-header">
+                        <i class="fa-solid fa-list-check fa-sm me-1"></i><span class="section-title">Task templates</span>
+                        <span class="ct-section-badge">[[ (entries[repo.id]?.task ?? []).length ]]</span>
+                    </div>
+                    <div class="task-section-body p-0">
+                        <div v-if="entries[repo.id]?.loading" class="rp-empty">
+                            <span class="spinner-border spinner-border-sm me-2" role="status"></span>Loading templates…
+                        </div>
+                        <div v-else-if="!(entries[repo.id]?.task ?? []).length" class="rp-empty">
+                            <i class="fa-solid fa-list-check fa-sm me-1"></i>No task templates found. Use <i class="fa-solid fa-arrows-rotate fa-xs mx-1"></i>Sync to scan.
+                        </div>
+                        <div v-for="tpl in (entries[repo.id]?.task ?? [])" :key="tpl.uuid + '_' + (tpl.parent_case_uuid || '')"
+                             class="ct-row rp-entry" :class="{ 'is-newer': tpl.localNewer }">
+                            <div class="rp-entry-main">
+                                <div class="rp-entry-title" :title="tpl.title">[[tpl.title]]</div>
+                                <div class="rp-entry-meta">
+                                    <code class="ctl-uuid" :title="tpl.uuid">[[tpl.uuid]]</code>
+                                    <span class="rp-pill" title="Version in the repository"><i class="fa-solid fa-cloud"></i>v[[tpl.version]]</span>
+                                    <span v-if="tpl.parent_case_uuid" class="rp-pill rp-pill--info" :title="'Embedded in case: ' + tpl.parent_case_title"><i class="fa-solid fa-folder-open"></i>[[tpl.parent_case_title]]</span>
+                                    <span v-if="tpl.local" :class="['rp-pill', tpl.localNewer ? 'rp-pill--warning' : 'rp-pill--success']" title="Version on this instance"><i class="fa-solid fa-hard-drive"></i>v[[tpl.localVersion]]</span>
                                 </div>
+                                <div v-if="tpl.localNewer" class="rp-entry-warn">
+                                    <i class="fa-solid fa-triangle-exclamation"></i>Local copy (v[[tpl.localVersion]]) is newer than remote (v[[tpl.version]]). Refreshing will overwrite it.
+                                </div>
+                            </div>
+                            <div class="rp-entry-actions">
+                                <span v-if="tpl.localNewer" class="rp-pill rp-pill--warning"><i class="fa-solid fa-arrow-up"></i>Local newer</span>
+                                <span v-else-if="tpl.local" class="rp-pill rp-pill--success"><i class="fa-solid fa-circle-check"></i>Local</span>
+                                <span v-else class="rp-pill"><i class="fa-solid fa-circle-xmark"></i>Not local</span>
+                                <button class="ct-icon-btn" title="View remote template" @click.stop="viewEntry(tpl, repo)">
+                                    <i class="fa-solid fa-eye"></i>
+                                </button>
+                                <button v-if="tpl.local" class="ct-icon-btn" title="Compare local vs remote"
+                                        :disabled="diffing[tpl.id]" @click.stop="diffEntry(tpl, repo)">
+                                    <span v-if="diffing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                    <i v-else class="fa-solid fa-code-compare"></i>
+                                </button>
+                                <button v-if="tpl.localNewer" class="ct-icon-btn rp-btn-warning"
+                                        :title="'Refresh from remote — your local v' + tpl.localVersion + ' will be overwritten by v' + tpl.version"
+                                        :disabled="importing[tpl.id]" @click.stop="importEntry(tpl, repo)">
+                                    <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                    <i v-else class="fa-solid fa-arrows-rotate"></i>
+                                </button>
+                                <button v-else-if="tpl.local" class="ct-icon-btn" title="Refresh local copy"
+                                        :disabled="importing[tpl.id]" @click.stop="importEntry(tpl, repo)">
+                                    <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm" role="status"></span>
+                                    <i v-else class="fa-solid fa-arrows-rotate"></i>
+                                </button>
+                                <button v-else class="btn btn-sm btn-outline-success rp-import" title="Import from remote"
+                                        :disabled="importing[tpl.id]" @click.stop="importEntry(tpl, repo)">
+                                    <span v-if="importing[tpl.id]" class="spinner-border spinner-border-sm me-1" role="status"></span>
+                                    <i v-else class="fa-solid fa-cloud-arrow-down me-1"></i>Import
+                                </button>
                             </div>
                         </div>
                     </div>
-
                 </div>
             </div>
-
         </div>
     </template>
 
     <template v-if="!loading" v-for="repo in repos" :key="'del_'+repo.id">
-        <div class="modal fade" :id="'deleteModal_'+repo.id" tabindex="-1" aria-hidden="true">
+        <div class="modal fade fi-modal" :id="'deleteModal_'+repo.id" tabindex="-1" aria-hidden="true">
             <div class="modal-dialog">
                 <div class="modal-content">
                     <div class="modal-header">
-                        <h5 class="modal-title">
-                            <i class="fa-solid fa-triangle-exclamation text-danger me-2"></i>
-                            Delete repository?
-                        </h5>
+                        <span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-trash"></i></span>
+                        <div class="fi-modal-heading">
+                            <h1 class="modal-title">Delete '[[repo.name]]'?</h1>
+                            <div class="fi-modal-sub">The repository is removed from Flowintel. Imported templates and the files on the server stay.</div>
+                        </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class="modal-body">
-                        Are you sure you want to delete <strong>[[repo.name]]</strong>?
-                    </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                        <button type="button" class="btn btn-danger" @click="deleteRepo(repo)">
-                            <i class="fa-solid fa-trash me-1"></i>Delete
-                        </button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="button" class="btn btn-danger" @click="deleteRepo(repo)"><i class="fa-solid fa-trash me-1"></i> Delete</button>
                     </div>
                 </div>
             </div>
@@ -470,13 +280,15 @@
     </template>
 </div>
 
-<div class="modal fade" id="scanModal" tabindex="-1" aria-labelledby="scanModal-title" aria-hidden="true">
+<div class="modal fade fi-modal" id="scanModal" tabindex="-1" aria-labelledby="scanModal-title" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title" id="scanModal-title">
-                    <i class="fa-solid fa-magnifying-glass-location me-2"></i>Discovered repositories
-                </h5>
+                <span class="fi-modal-icon"><i class="fa-solid fa-magnifying-glass-location"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title" id="scanModal-title">Discovered repositories</h1>
+                    <div class="fi-modal-sub">Folders found under the repositories directory of the server</div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -492,43 +304,44 @@
                     <div id="scanModal-empty" class="text-muted text-center py-3 d-none">
                         <i class="fa-solid fa-circle-info me-1"></i>No subdirectories found.
                     </div>
-                    <div class="list-group" id="scanModal-list"></div>
+                    <div class="ct-sub-list rp-scan-list" id="scanModal-list"></div>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="repoFormModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade fi-modal" id="repoFormModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fa-solid fa-code-branch me-2"></i>
-                    [[ editTarget ? 'Edit repository' : 'Add repository' ]]
-                </h5>
+                <span class="fi-modal-icon"><i class="fa-solid fa-code-branch"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">[[ editTarget ? 'Edit the repository' : 'Add a repository' ]]</h1>
+                    <div class="fi-modal-sub">A template repository already cloned on this server</div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="repo-name">
+                    <label class="fi-label" for="repo-name">
                         Name <span class="text-danger">*</span>
                     </label>
                     <input id="repo-name" type="text" class="form-control" v-model="form.name"
                            placeholder="e.g. Flowintel community templates" maxlength="256" />
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="repo-url">
+                    <label class="fi-label" for="repo-url">
                         URL
                     </label>
                     <input id="repo-url" type="url" class="form-control" v-model="form.url"
                            placeholder="https://github.com/org/repo" />
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="repo-local-path">
+                    <label class="fi-label" for="repo-local-path">
                         Local path <span class="text-danger">*</span>
                     </label>
                     <input id="repo-local-path" type="text" class="form-control" v-model="form.local_path"
@@ -539,8 +352,8 @@
                     </div>
                 </div>
                 <div class="mb-3">
-                    <label class="form-label fw-semibold" for="repo-uuid">UUID</label>
-                    <input id="repo-uuid" type="text" class="form-control bg-light"
+                    <label class="fi-label" for="repo-uuid">UUID</label>
+                    <input id="repo-uuid" type="text" class="form-control" disabled
                            :value="editTarget ? editTarget.uuid : ''"
                            readonly
                            :placeholder="editTarget ? '' : 'Will be fetched from the repository manifest'" />
@@ -550,31 +363,33 @@
                     </div>
                 </div>
                 <div class="mb-1">
-                    <label class="form-label fw-semibold" for="repo-desc">Description</label>
+                    <label class="fi-label" for="repo-desc">Description</label>
                     <textarea id="repo-desc" class="form-control" rows="3"
                               v-model="form.description"
                               placeholder="Short description of this repository"></textarea>
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                 <button type="button" class="btn btn-primary" :disabled="saving" @click="saveRepo">
                     <span v-if="saving" class="spinner-border spinner-border-sm me-1" role="status"></span>
-                    [[ editTarget ? 'Save changes' : 'Add repository' ]]
+                    <i v-else :class="editTarget ? 'fa-solid fa-floppy-disk me-1' : 'fa-solid fa-plus me-1'"></i>
+                    [[ editTarget ? 'Save' : 'Add' ]]
                 </button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="diffEntryModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade fi-modal" id="diffEntryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fa-solid fa-code-compare me-2"></i>
-                    Local vs Remote — <span id="diffEntryModal-title"></span>
-                </h5>
+                <span class="fi-modal-icon"><i class="fa-solid fa-code-compare"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">Local vs remote: <span id="diffEntryModal-title"></span></h1>
+                    <div class="fi-modal-sub">What changes if you import the repository version</div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -586,8 +401,8 @@
                 <div id="diffEntryModal-error" class="d-none alert alert-danger"></div>
                 <div id="diffEntryModal-body" class="d-none">
                     <div id="diffEntryModal-summary" class="mb-3"></div>
-                    <table class="table table-sm table-bordered align-middle" style="font-size:0.82rem;">
-                        <thead class="table-light">
+                    <div class="cl-card"><table class="table cl-table rp-diff">
+                        <thead>
                             <tr>
                                 <th style="width:18%">Field</th>
                                 <th style="width:4%"></th>
@@ -596,7 +411,7 @@
                             </tr>
                         </thead>
                         <tbody id="diffEntryModal-tbody"></tbody>
-                    </table>
+                    </table></div>
                     <p class="text-muted small mb-0">
                         <i class="fa-solid fa-circle-info me-1"></i>
                         Content comparison normalises whitespace. Use <em>Import</em> to overwrite the local copy with the remote version.
@@ -604,48 +419,50 @@
                 </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="viewEntryModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade fi-modal" id="viewEntryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fa-solid fa-eye me-2"></i>
-                    <span id="viewEntryModal-title">Remote template</span>
-                </h5>
+                <span class="fi-modal-icon"><i class="fa-solid fa-eye"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">[[ view_entry.title ]]</h1>
+                    <div class="fi-modal-sub">The raw JSON of the template in the repository</div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body p-0">
-                <div id="viewEntryModal-spinner" class="text-center py-5">
+                <div v-if="view_entry.loading" class="text-center py-5">
                     <div class="spinner-border text-primary" role="status">
                         <span class="visually-hidden">Loading…</span>
                     </div>
                 </div>
-                <div id="viewEntryModal-error" class="d-none alert alert-danger m-3"></div>
-                <pre id="viewEntryModal-pre"
-                     class="d-none m-0 p-4"
-                     style="background:#f6f8fa; font-size:0.82rem; border:none; border-radius:0;
-                            white-space:pre; overflow-x:auto;"></pre>
+                <div v-else-if="view_entry.error" class="alert alert-danger m-3">[[ view_entry.error ]]</div>
+                <div v-else-if="view_entry.json" class="p-3">
+                    <smart_render :code="view_entry.json" language="json" :simple="true"></smart_render>
+                </div>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
 </div>
 
-<div class="modal fade" id="manifestModal" tabindex="-1" aria-hidden="true">
+<div class="modal fade fi-modal" id="manifestModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h5 class="modal-title">
-                    <i class="fa-solid fa-file-code me-2"></i>manifest.json &mdash; repository manifest format
-                </h5>
+                <span class="fi-modal-icon"><i class="fa-solid fa-file-code"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">manifest.json</h1>
+                    <div class="fi-modal-sub">The format of a repository manifest</div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
@@ -656,7 +473,49 @@
                 <smart_render :code="manifest_json_str" language="json" :simple="true"></smart_render>
             </div>
             <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade fi-modal" id="caseTemplateFormatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="fi-modal-icon"><i class="fa-solid fa-file-code"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">Case template</h1>
+                    <div class="fi-modal-sub">The format of a case template file</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">One <code>.json</code> file per case template, in a <code>cases/</code> folder of the repository. It is the same JSON as the <strong>Download</strong> button of a case template; its tasks are in <code>tasks_template</code>.</p>
+                <smart_render :code="case_template_json_str" language="json" :simple="true"></smart_render>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade fi-modal" id="taskTemplateFormatModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <span class="fi-modal-icon"><i class="fa-solid fa-file-code"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title">Task template</h1>
+                    <div class="fi-modal-sub">The format of a task template file</div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted small mb-3">One <code>.json</code> file per task template, in a <code>tasks/</code> folder of the repository. It is the same JSON as a task in the <code>tasks_template</code> list of a case template.</p>
+                <smart_render :code="task_template_json_str" language="json" :simple="true"></smart_render>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
     </div>
@@ -669,14 +528,17 @@
     import { message_list } from '/static/js/toaster.js'
     import loading_overlay from '/static/js/components/loading_overlay.js'
     import smart_render from '/static/js/components/smart-render.js'
+    import empty_state from '/static/js/components/empty_state.js'
 
     createApp({
         delimiters: ['[[', ']]'],
-        components: { loading_overlay,
+        components: { loading_overlay, empty_state,
             smart_render
         },
         setup() {
             const manifest_json_str = {{ manifest_json | tojson }}
+            const case_template_json_str = {{ case_template_json | tojson }}
+            const task_template_json_str = {{ task_template_json | tojson }}
             const repos       = ref([])
             const loading     = ref(true)
             const saving      = ref(false)
@@ -939,36 +801,19 @@
                 }
             }
 
+            const view_entry = ref({ title: '', loading: false, error: '', json: '' })
             async function viewEntry(tpl, repo) {
-                const titleEl   = document.getElementById('viewEntryModal-title')
-                const spinnerEl = document.getElementById('viewEntryModal-spinner')
-                const errorEl   = document.getElementById('viewEntryModal-error')
-                const preEl     = document.getElementById('viewEntryModal-pre')
-                titleEl.textContent = tpl.title || 'Remote template'
-                spinnerEl.classList.remove('d-none')
-                errorEl.classList.add('d-none')
-                preEl.classList.add('d-none')
-                preEl.textContent = ''
-
-                const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('viewEntryModal'))
-                modal.show()
-
+                view_entry.value = { title: tpl.title || 'Remote template', loading: true, error: '', json: '' }
+                bootstrap.Modal.getOrCreateInstance(document.getElementById('viewEntryModal')).show()
                 try {
                     const res  = await fetch(`/templating/repositories/${repo.id}/entries/${tpl.id}/raw`)
                     const data = await res.json()
-                    spinnerEl.classList.add('d-none')
-                    if (!res.ok || data.toast_class === 'danger-subtle') {
-                        errorEl.textContent = data.message || 'Failed to load template.'
-                        errorEl.classList.remove('d-none')
-                    } else {
-                        preEl.textContent = JSON.stringify(data, null, 2)
-                        preEl.classList.remove('d-none')
-                    }
+                    if (!res.ok || data.toast_class === 'danger-subtle') view_entry.value.error = data.message || 'Failed to load template.'
+                    else view_entry.value.json = JSON.stringify(data, null, 2)
                 } catch (e) {
-                    spinnerEl.classList.add('d-none')
-                    errorEl.textContent = 'Network error: ' + e
-                    errorEl.classList.remove('d-none')
+                    view_entry.value.error = 'Network error: ' + e
                 }
+                view_entry.value.loading = false
             }
 
             function cellHtml(val) {
@@ -1035,7 +880,7 @@
 
                     for (const repo of data.found) {
                         const item = document.createElement('div')
-                        item.className = 'list-group-item d-flex align-items-center justify-content-between gap-3 py-2'
+                        item.className = 'ct-row rp-entry'
 
                         const left = document.createElement('div')
                         const displayName = repo.name !== repo.dir
@@ -1054,10 +899,10 @@
                         const right = document.createElement('div')
                         right.className = 'flex-shrink-0'
                         if (repo.already_added) {
-                            right.innerHTML = '<span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle fw-normal"><i class="fa-solid fa-circle-check me-1"></i>Already added</span>'
+                            right.innerHTML = '<span class="rp-pill rp-pill--success"><i class="fa-solid fa-circle-check me-1"></i>Already added</span>'
                         } else {
                             const btn = document.createElement('button')
-                            btn.className = 'btn btn-outline-success btn-sm'
+                            btn.className = 'btn btn-primary btn-sm'
                             btn.innerHTML = '<i class="fa-solid fa-plus fa-xs me-1"></i>Add'
                             btn.addEventListener('click', () => {
                                 modal.hide()
@@ -1149,7 +994,7 @@
 
             return {
                 message_list,
-                manifest_json_str,
+                manifest_json_str, case_template_json_str, task_template_json_str, view_entry,
                 repos, filtered, loading, saving,
                 form, editTarget,
                 connectivity, refreshing, expanded,

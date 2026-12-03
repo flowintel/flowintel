@@ -1,151 +1,33 @@
-import { display_toast, create_message } from '/static/js/toaster.js'
-import { confirmDelete } from '/static/js/confirm.js'
+// Files of a task: the shared file manager (folders, moves, upload with progress, zip).
+import file_manager from '/static/js/components/file_manager.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
 
 export default {
 	delimiters: ['[[', ']]'],
+	components: { file_manager },
 	props: {
 		cases_info: Object,
 		task: Object
 	},
 	setup(props) {
-		async function add_file(task) {
-			// Add file to the task
-			let files = document.getElementById('formFileMultiple' + task.id).files
-
-			// Create a form with all files upload
-			let formData = new FormData();
-			for (let i = 0; i < files.length; i++) {
-				formData.append("files" + i, files[i]);
-			}
-
-			const res = await fetch(
-				'/case/' + task.case_id + '/add_files/' + task.id, {
-				headers: { "X-CSRFToken": $("#csrf_token").val() },
-				method: "POST",
-				files: files,
-				body: formData
-			}
-			)
-			if (await res.status == 200) {
-				document.getElementById('formFileMultiple' + task.id).value = ''
-				
-				// Get the new list of files of the task
-				const res_files = await fetch('/case/' + task.case_id + '/get_files/' + task.id)
-
-				if (await res_files.status == 200) {
-					touchTaskAndCaseLastModif(task, props.cases_info)
-					let loc = await res_files.json()
-					task.files = []
-					for (let file in loc['files']) {
-						task.files.push(loc['files'][file])
-					}
-				} else {
-					await display_toast(res_files)
-				}
-			}
-
-			await display_toast(res)
+		const can_edit = Vue.computed(() => !!(props.task.can_edit && props.cases_info.present_in_case || props.cases_info.permission.admin))
+		let first = true
+		function on_changed(files) {
+			// keep the counters of the card / table up to date
+			props.task.files = files
+			if (!first) touchTaskAndCaseLastModif(props.task, props.cases_info)
+			first = false
 		}
-
-		async function delete_file(file, task) {
-			// Delete a file in the task
-			const ok = await confirmDelete({
-				title: 'Delete file?',
-				message: 'Are you sure you want to delete this file? This cannot be undone.',
-				detail: file.name
-			})
-			if (!ok) return
-			const res = await fetch('/case/task/' + task.id + '/delete_file/' + file.id)
-			if (await res.status == 200) {
-				touchTaskAndCaseLastModif(task, props.cases_info)
-
-				// Remove the file from list
-				let index = task.files.indexOf(file)
-				if (index > -1)
-					task.files.splice(index, 1)
+		function on_note(loc) {
+			if (loc && loc.note) {
+				props.task.notes.push(loc.note)
+				props.task.nb_notes = (props.task.nb_notes || 0) + 1
 			}
-			await display_toast(res)
 		}
-
-		async function convert_to_note(file, task) {
-			if (!confirm('Convert "' + file.name + '" to a task note?')) {
-				return
-			}
-			const res = await fetch('/case/task/' + task.id + '/convert_file_to_note/' + file.id, {
-				headers: { "X-CSRFToken": $("#csrf_token").val() },
-				method: "POST"
-			})
-			const loc = await res.json()
-			if (res.status == 200) {
-				touchTaskAndCaseLastModif(task, props.cases_info)
-				if (loc.note) {
-					task.notes.push(loc.note)
-					task.nb_notes += 1
-				}
-			}
-			await create_message(loc.message, loc.toast_class)
-		}
-
-		return {
-			add_file,
-			delete_file,
-			convert_to_note
-		}
+		return { can_edit, on_changed, on_note }
 	},
 	template: `
-	<div class="task-section">
-		<div class="task-section-header">
-			<i class="fa-solid fa-file fa-sm me-1"></i><span class="section-title">Files</span>
-		</div>
-		<div class="task-section-body">
-			<div style="display: flex;" v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-				<input class="form-control" type="file" :id="'formFileMultiple'+task.id" multiple/>
-				<button class="btn btn-primary btn-sm" @click="add_file(task)" style="margin-left: 2px;">Submit</button>
-			</div>
-			<br/>
-			<template v-if="task.files.length">
-				<div class="table-responsive">
-					<table class="table table-sm table-hover">
-						<thead>
-							<tr>
-								<th>Filename</th>
-								<th>Upload date</th>
-								<th>Size</th>
-								<th>Type</th>
-								<th v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">Actions</th>
-							</tr>
-						</thead>
-						<tbody>
-							<tr v-for="file in task.files" :key="file.id">
-								<td>
-									<a :href="'/case/task/'+task.id+'/download_file/'+file.id">
-										<i class="fa-solid fa-download me-1"></i>[[ file.name ]]
-									</a>
-								</td>
-								<td>[[ file.upload_date ]]</td>
-								<td><template v-if="file.file_size !== 'Unknown'">[[ (file.file_size / 1024).toFixed(2) ]] KB</template><template v-else>Unknown</template></td>
-								<td>[[ file.file_type ]]</td>
-								<td v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-									<button v-if="file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json')" 
-											class="btn btn-primary btn-sm me-1" 
-											@click="convert_to_note(file, task)" 
-											title="Attempt to convert TXT, CSV or JSON to a task note">
-										<i class="fa-solid fa-file-export"></i>
-									</button>
-									<span v-else class="btn btn-sm me-1" style="visibility: hidden;">
-										<i class="fa-solid fa-file-export"></i>
-									</span>
-									<button class="btn btn-danger btn-sm" @click="delete_file(file, task)" title="Delete file">
-										<i class="fa-solid fa-trash"></i>
-									</button>
-								</td>
-							</tr>
-						</tbody>
-					</table>
-				</div>
-			</template>
-		</div>
-	</div>
-    `
+	<file_manager :case-id="task.case_id" :task-id="task.id" :can-edit="can_edit"
+				  @changed="on_changed" @note_change="on_note"></file_manager>
+	`
 }

@@ -18,6 +18,18 @@ from ..custom_tags import custom_tags_core as CustomModel
 from . import common_template_core as CommonModel
 
 
+
+PER_PAGE_CHOICES = (10, 25, 50, 100)
+
+
+def clamp_per_page(per_page) -> int:
+    """Keep the page size to one of the sizes the lists offer (25 when missing or unknown)."""
+    try:
+        per_page = int(per_page)
+    except (TypeError, ValueError):
+        return 25
+    return per_page if per_page in PER_PAGE_CHOICES else 25
+
 class TaskTemplateCore(CommonAbstract, FilteringAbstract):
     def get_class(self) -> Task_Template:
         return Task_Template
@@ -112,7 +124,7 @@ class TaskTemplateCore(CommonAbstract, FilteringAbstract):
 
 
 
-    def build_task_query(self, page, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None, title_filter=None, title_search=None):
+    def build_task_query(self, page, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None, title_filter=None, title_search=None, per_page=25):
         query, conditions = self._build_sort_query(None, tags, taxonomies, galaxies, clusters, custom_tags)
 
         if title_filter=='true':
@@ -122,13 +134,15 @@ class TaskTemplateCore(CommonAbstract, FilteringAbstract):
         
         if title_search:
             conditions.append(Task_Template.title.ilike(f"%{title_search}%"))
-        return query.filter(and_(*conditions)).paginate(page=page, per_page=25, max_per_page=50)
+        return query.filter(and_(*conditions)).paginate(page=page, per_page=clamp_per_page(per_page), max_per_page=100)
 
 
-    def sort_tasks(self, page, title_filter, taxonomies=[], galaxies=[], tags=[], clusters=[], custom_tags=[], or_and_taxo="true", or_and_galaxies="true", title_search=None):
+    def sort_tasks(self, page, title_filter, taxonomies=[], galaxies=[], tags=[], clusters=[], custom_tags=[], or_and_taxo="true", or_and_galaxies="true", title_search=None, per_page=25):
+        """Return (items, nb_pages, total)."""
         if tags or taxonomies or galaxies or clusters or custom_tags:
-            tasks = self.build_task_query(page, tags, taxonomies, galaxies, clusters, custom_tags, title_filter, title_search)
+            tasks = self.build_task_query(page, tags, taxonomies, galaxies, clusters, custom_tags, title_filter, title_search, per_page)
             nb_pages = tasks.pages
+            total = tasks.total
             tasks = self._sort(tasks, taxonomies, galaxies, tags, clusters, or_and_taxo, or_and_galaxies)
         else:
             query = Task_Template.query
@@ -138,9 +152,10 @@ class TaskTemplateCore(CommonAbstract, FilteringAbstract):
                 query = query.order_by(desc('last_modif'))
             if title_search:
                 query = query.filter(Task_Template.title.ilike(f"%{title_search}%"))
-            tasks = query.paginate(page=page, per_page=25, max_per_page=50)
+            tasks = query.paginate(page=page, per_page=clamp_per_page(per_page), max_per_page=100)
             nb_pages = tasks.pages
-        return tasks, nb_pages
+            total = tasks.total
+        return tasks, nb_pages, total
 
 
     def add_task_template_core(self, form_dict):

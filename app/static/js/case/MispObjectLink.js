@@ -152,15 +152,15 @@ export default {
         }
     },
     template: `
-    <div class="modal fade" :id="modal_id" tabindex="-1" aria-hidden="true">
+    <div class="modal fade fi-modal" :id="modal_id" tabindex="-1" aria-hidden="true">
         <div class="modal-dialog modal-xl">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h5 class="modal-title">
-                        <i class="fa-solid fa-link me-2"></i>
-                        Link to remote MISP object
-                        <span v-if="local_object" class="ms-2 text-muted small">[[ local_object.object_name ]]</span>
-                    </h5>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-link"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title">Link to remote MISP object</h1>
+                        <div class="fi-modal-sub"><template v-if="local_object">[[ local_object.object_name ]] · </template>Keep this object in sync with an object of a MISP instance</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
@@ -343,7 +343,7 @@ export default {
 
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
                 </div>
             </div>
         </div>

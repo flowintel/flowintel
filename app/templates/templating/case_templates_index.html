@@ -10,6 +10,9 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/pagination.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/theme-bridge.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
 <script>
     {% set can_manage_templates = current_user.is_admin() or current_user.is_template_editor() %}
     window.can_manage_templates = {{ 'true' if can_manage_templates else 'false' }};
@@ -29,7 +32,7 @@
             </template>
         {% elif section == 'toolbar' %}
             {{ header_search('Search case templates by title') }}
-            {{ header_filters('#modalCaseFilter') }}
+            {{ header_filters('#modalCaseFilter', active='has_active_filters') }}
             {% if can_manage_templates %}
                 {{ header_button('New case template', href='/templating/create_case', title='New case template') }}
             {% else %}
@@ -44,171 +47,162 @@
     {% endif %}
 
 
-    <div class="modal fade" id="modalCaseFilter" tabindex="-1" aria-labelledby="modalCaseFilterLabel" aria-hidden="true">
-        <div class="modal-dialog modal-xl">
+    <div class="modal fade fi-modal" id="modalCaseFilter" tabindex="-1" aria-labelledby="modalCaseFilterLabel" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-scrollable">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h1 class="modal-title fs-5" id="modalCaseFilterLabel">Case templates filter</h1>
+                    <span class="fi-modal-icon"><i class="fa-solid fa-filter"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="modalCaseFilterLabel">Case templates filter</h1>
+                        <div class="fi-modal-sub">Sort the templates and keep only the ones with some tags</div>
+                    </div>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                 </div>
                 <div class="modal-body">
-                    <div class="mb-3">
-                        <label for="caseSortSelect" class="form-label"><i class="fa-solid fa-arrow-down-a-z fa-sm me-1"></i>Sort by</label>
-                        <select id="caseSortSelect" class="form-select form-select-sm" v-model="sort_mode" @change="apply_sort">
-                            <option value="none">None (default order)</option>
-                            <option value="asc">Title (A &rarr; Z)</option>
-                            <option value="desc">Title (Z &rarr; A)</option>
-                        </select>
+                    <div class="ct-filter-head">
+                        <span class="ct-tab-sub"><i class="fa-solid fa-arrow-down-wide-short"></i>Sort by</span>
                     </div>
-                    <hr>
-                    <tag_filter scope="case_template" @change="on_tag_filter_change"></tag_filter>
-                </div>
-            </div>
-		</div>
-	</div>
-    <!-- Search bar -->
+                    <div class="ct-sort-grid">
+                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortNone" value="none" v-model="sort_mode" @change="apply_sort">
+                        <label class="ct-sort-card" for="caseTplSortNone"><i class="fa-solid fa-list-ol"></i><span><strong>Default</strong><small>The default order</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortAsc" value="asc" v-model="sort_mode" @change="apply_sort">
+                        <label class="ct-sort-card" for="caseTplSortAsc"><i class="fa-solid fa-arrow-down-a-z"></i><span><strong>Title A → Z</strong><small>By name, ascending</small></span></label>
+                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortDesc" value="desc" v-model="sort_mode" @change="apply_sort">
+                        <label class="ct-sort-card" for="caseTplSortDesc"><i class="fa-solid fa-arrow-up-z-a"></i><span><strong>Title Z → A</strong><small>By name, descending</small></span></label>
+                    </div>
 
-    <app-pagination v-if="templates_list" class="my-3" :current-page="current_page" :nb-pages="templates_list.nb_pages"
-                    @page="fetch_templates"></app-pagination>
-
-    <template v-if="templates_list">
-        <template v-for="template in templates_list.templates">
-            <div class="list-group" style="margin-bottom: 20px;">
-                <div style="display: flex; border-radius: 10px;">
-                    <a :href="`/templating/case/${template.id}`" class="list-group-item list-group-item-action case-index-list">
-                        <div class="d-flex w-100 justify-content-between">
-                            <h4 class="mb-1">[[ template.id ]]- [[ template.title ]]</h4>
-                        </div>
-                        <div class="case-meta-grid" style="margin-bottom: 4px;">
-                            <div class="case-meta-item" v-if="template.last_modif" :title="'Modified: ' + template.last_modif">
-                                <i class="fa-solid fa-clock-rotate-left fa-fw"></i>
-                                <span class="meta-label">Modified</span>
-                                <span class="meta-value">[[ dayjs.utc(template.last_modif).fromNow() ]]</span>
-                            </div>
-                            <div class="case-meta-item" v-if="template.uuid" :title="template.uuid">
-                                <i class="misp-icon misp-icon-attribute misp-simple fa-fw"></i>
-                                <span class="meta-label">UUID</span>
-                                <span class="meta-value" style="font-family: monospace; font-size: 0.8em;">[[ template.uuid ]]</span>
-                            </div>
-                            <div class="case-meta-item" v-if="template.version">
-                                <i class="fa-solid fa-code-branch fa-fw"></i>
-                                <span class="meta-label">Version</span>
-                                <span class="meta-value">v[[ template.version ]]</span>
-                            </div>
-                        </div>
-                        <div class="d-flex w-100 justify-content-between">
-                            <template v-if="template.description">
-                                <template v-if="template.description.length > 300">
-                                    <div class="position-relative">
-                                        <button
-                                            class="btn btn-outline-primary btn-sm float-end me-2"
-                                            type="button"
-                                            @click.stop.prevent="expandedCases[template.id] = !expandedCases[template.id]"
-                                            title="See the full description"
-                                        >
-                                            <i :class="['fa-solid', expandedCases[template.id] ? 'fa-chevron-up' : 'fa-chevron-down']"></i>
-                                        </button>
-
-                                        <!-- Show either truncated or full text -->
-                                        <smart_render :code="expandedCases[template.id] ? template.description : truncateText(template.description)" language="markdown" :simple="true"></smart_render>
-                                    </div>
-                                </template>
-                                <template v-else>
-                                    <smart_render :code="template.description" language="markdown" :simple="true"></smart_render>
-                                </template>
-                            </template>
-                            <template v-else>
-                                <p class="card-text"><i style="font-size: 12px;">No description</i></p>
-                            </template>
-                        </div>
-                        <div class="tg-row" style="margin-top: 5px;">
-                            <tag_badge v-for="t in template.custom_tags" kind="custom" :label="t.name" :color="t.color" :icon-class="t.icon"></tag_badge>
-                            <tag_badge v-for="t in template.tags" kind="taxonomy" :label="t.name" :color="t.color" :title="t.description || t.name"></tag_badge>
-                            <tag_badge v-for="c in template.clusters" kind="cluster" :label="c.tag" :icon-name="c.icon" :title="c.description || c.tag" :meta="c.meta || ''"></tag_badge>
-                        </div>
-                    </a>
-                    <div v-if="can_manage_templates && !template.current_user_permission.read_only">
-                        <div>
-                            <a class="btn btn-primary" :href="`/templating/edit_case/${template.id}`" type="button" title="Edit the case template">
-                                <i class="fa-solid fa-pen-to-square fa-fw"></i>
-                            </a>
-                            <button class="btn btn-danger" type="button" title="Delete the case template" data-bs-toggle="modal" :data-bs-target="`#delete_template_modal_${template.id}`" @click.stop>
-                                <i class="fa-solid fa-trash fa-fw"></i>
-                            </button>
-                        </div>
+                    <div class="ct-filter-head mt-4">
+                        <span class="ct-tab-sub"><i class="fa-solid fa-tags"></i>Tags</span>
+                    </div>
+                    <div class="ct-filter-tags">
+                        <tag_filter scope="case_template" @change="on_tag_filter_change"></tag_filter>
                     </div>
                 </div>
-                <div class="modal fade" :id="`delete_template_modal_${template.id}`" tabindex="-1" aria-labelledby="delete_template_modal" aria-hidden="true">
-                    <div class="modal-dialog">
-                        <div class="modal-content">
-                            <div class="modal-header">
-                                <h1 class="modal-title fs-5" id="delete_template_modal">Delete case template</h1>
-                                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                            </div>
-                            <div class="modal-body">
-                                Are you sure you want to delete this case template? This action cannot be undone.
-                            </div>
-                            <div class="modal-footer">
-                                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                                <button type="button" class="btn btn-danger" @click="delete_case(template)">Delete</button>
-                            </div>
-                        </div>
-                    </div>
+                <div class="modal-footer">
+                    <span v-if="has_active_filters" class="me-auto small text-body-secondary"><i class="fa-solid fa-circle-check text-success me-1"></i>Filter applied</span>
+                    <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
                 </div>
             </div>
-        </template>
-    </template>
-    <loading_overlay v-else :loading="true" :empty="true" label="Loading case templates…">
-        <template #skeleton>
-            <div v-for="i in 4" :key="i" class="border rounded-4 p-3 mb-3">
-                <div class="d-flex justify-content-between">
-                    <span class="lo-sk" :style="{ width: (50 - i * 5) + '%' }"></span>
-                    <span class="lo-sk lo-sk-sm" style="width:90px"></span>
-                </div>
-                <span class="lo-sk lo-sk-sm mt-2" style="width:75%"></span>
-                <span class="lo-sk lo-sk-sm" style="width:55%"></span>
-                <div class="d-flex gap-2 mt-3">
-                    <span class="lo-sk lo-sk-pill" style="width:70px"></span>
-                    <span class="lo-sk lo-sk-pill" style="width:90px"></span>
-                </div>
-            </div>
-        </template>
-    </loading_overlay>
+        </div>
+    </div>
 
-    <app-pagination v-if="templates_list" class="my-3" :current-page="current_page" :nb-pages="templates_list.nb_pages"
-                    @page="fetch_templates"></app-pagination>
+    <!-- Delete confirmation (one modal, filled with the template to delete) -->
+    <div class="modal fade fi-modal" id="delete_template_modal" tabindex="-1" aria-labelledby="delete_template_modal_label" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-trash"></i></span>
+                    <div class="fi-modal-heading">
+                        <h1 class="modal-title" id="delete_template_modal_label">Delete '[[ to_delete ? to_delete.title : '' ]]'?</h1>
+                        <div class="fi-modal-sub">The case template and its links to task templates are removed. This cannot be undone.</div>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-danger" :disabled="!to_delete" @click="delete_case(to_delete)"><i class="fa-solid fa-trash me-1"></i> Delete</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="cl-toolbar">
+        <label v-if="templates_list && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of case templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Case templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
+        <app-pagination v-if="templates_list.nb_pages" :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_templates" scroll="page"></app-pagination>
+        <div class="d-inline-flex align-items-center gap-3 justify-self-end">
+        <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'case template' : 'case templates' ]]</span>
+        <div class="cl-view" role="group" aria-label="Display" title="Switch between the table and the cards">
+            <button type="button" :class="{ 'is-active': view === 'table' }" :aria-pressed="view === 'table'" @click="set_view('table')" title="Show as a table">
+                <i class="fa-solid fa-table-list"></i>Table
+            </button>
+            <button type="button" :class="{ 'is-active': view === 'cards' }" :aria-pressed="view === 'cards'" @click="set_view('cards')" title="Show as cards">
+                <i class="fa-solid fa-grip"></i>Cards
+            </button>
+        </div>
+        </div>
+    </div>
+
+    <empty_state v-if="!loading && templates_list.templates && !templates_list.templates.length"
+                 :icon="has_active_filters ? 'fa-solid fa-filter' : 'fa-solid fa-folder-open'"
+                 :title="has_active_filters ? 'No case template matching your filter' : 'No case template yet'"
+                 :hint="has_active_filters ? 'Change the search or the filter to see more.' : 'A case template is a reusable case, with its tasks.'">
+        {% if can_manage_templates %}
+        <a v-if="!has_active_filters" href="/templating/create_case" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> New case template</a>
+        {% endif %}
+    </empty_state>
+    <case_template_list v-else :templates="templates_list.templates || []" :loading="loading" :view="view"
+                        :can-manage="can_manage_templates" @delete="ask_delete"></case_template_list>
+
+    <div v-if="templates_list.templates && templates_list.templates.length && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-toolbar cl-toolbar--bottom">
+        <label v-if="templates_list && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of case templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Case templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
+        <app-pagination :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_templates" scroll="page"></app-pagination>
+        <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'case template' : 'case templates' ]]</span>
+    </div>
 {% endblock %}
 
 
 {% block script %}
     <script type="module">
         import Pagination from '/static/js/components/pagination.js'
-        const { createApp, ref } = Vue
+        const { createApp, ref, computed } = Vue
         import {display_toast, message_list} from '/static/js/toaster.js'
-        import loading_overlay from '/static/js/components/loading_overlay.js'
-        import {truncateText, getTextColor, mapIcon} from '/static/js/utils.js'
-        import tag_badge from '/static/js/components/tag-badge.js'
-        import smart_render from '/static/js/components/smart-render.js'
+        import empty_state from '/static/js/components/empty_state.js'
         import tag_filter from '/static/js/components/misp_tag_filter.js'
+        import case_template_list from '/static/js/templating/case_template_list.js'
+        import { url_get, url_set } from '/static/js/case/url_state.js'
+
+        const VIEW_KEY = 'fi-case-template-view'
 
         createApp({
             delimiters: ['[[', ']]'],
-            components: { loading_overlay,
-                tag_badge,
+            components: {
                 'app-pagination': Pagination,
-                smart_render,
-                tag_filter
+                empty_state,
+                tag_filter,
+                case_template_list
             },
             setup() {
-                const templates_list = ref([])
+                const templates_list = ref({})
                 const current_page = ref(1)
+                const loading = ref(true)
                 const search_query = ref('')
                 const sort_mode = ref('none')
+                const to_delete = ref(null)
                 let searchTimer = null
 
+
+                // 25 per page on every visit; another size only lasts for this visit (?per_page= in the URL), like the case index
+                const DEFAULT_PER_PAGE = 25
+                const url_pp = parseInt(new URLSearchParams(location.search).get('per_page'))
+                const per_page = ref([10, 25, 50, 100].includes(url_pp) ? url_pp : DEFAULT_PER_PAGE)
+                function set_per_page(n) {
+                    per_page.value = n
+                    const u = new URL(location.href)
+                    if (n === DEFAULT_PER_PAGE) u.searchParams.delete('per_page'); else u.searchParams.set('per_page', n)
+                    history.replaceState(history.state, '', u)
+                    fetch_templates(1)
+                }
                 let title_filter = false
                 let asc_desc = true
-                let temp_case_list = []
+
+                // Table or cards: the URL wins (shared links), then the browser's last choice.
+                function read_view(v) { return v === 'cards' || v === 'table' ? v : null }
+                const view = ref(read_view(url_get('view')) || read_view(localStorage.getItem(VIEW_KEY)) || 'cards')
+                function set_view(v) {
+                    view.value = v
+                    localStorage.setItem(VIEW_KEY, v)
+                    url_set('view', v, 'cards')
+                }
 
                 // Populated by <tag_filter>'s @change — see on_tag_filter_change.
                 const tag_filter_state = ref({ tags: [], taxonomies: [], clusters: [], galaxies: [], custom_tags: [], or_and_taxo: false, or_and_galaxies: false })
@@ -216,14 +210,17 @@
                     tag_filter_state.value = payload
                     fetch_templates(1)
                 }
+                const has_active_filters = computed(() => {
+                    const f = tag_filter_state.value
+                    return sort_mode.value !== 'none' || !!search_query.value ||
+                        ['tags', 'taxonomies', 'clusters', 'galaxies', 'custom_tags'].some(k => (f[k] || []).length)
+                })
 
-                const dayjs = window.dayjs
-
-                const can_manage_templates = ref(window.can_manage_templates)
-                const expandedCases = ref({})
+                const can_manage_templates = !!window.can_manage_templates
 
                 async function fetch_templates(page){
-                    let loc_page = `page=${page}`
+                    loading.value = true
+                    let loc_page = `page=${page}&per_page=${per_page.value}`
                     let loc_or_and_taxo = `&or_and_taxo=${tag_filter_state.value.or_and_taxo}`
                     let loc_or_and_galax = `&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}`
                     let loc_title = `&title=${title_filter}`
@@ -242,23 +239,28 @@
                     if(tag_filter_state.value.custom_tags.length) custom_tg = "&custom_tags=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.custom_tags))
 
                     let url = `/templating/get_page_case_templates?${loc_page}${loc_or_and_taxo}${loc_or_and_galax}${loc_title}${loc_q}${tags}${taxo}${galax}${clusters}${custom_tg}`
-                    const res = await fetch(url)
-                    let loc = await res.json()
-
-                    if(asc_desc){
-                        templates_list.value.templates = loc.templates
+                    try {
+                        const res = await fetch(url)
+                        let loc = await res.json()
+                        templates_list.value = {
+                            templates: asc_desc ? loc.templates : loc.templates.reverse(),
+                            nb_pages: loc.nb_pages,
+                            total: loc.total
+                        }
+                        current_page.value = page
+                    } finally {
+                        loading.value = false
                     }
-                    else{
-                        templates_list.value.templates = loc.templates.reverse()
-                    }
-                    templates_list.value.nb_pages = loc.nb_pages
-                    current_page.value = page
-                    temp_case_list = templates_list.value.templates
                 }
                 fetch_templates(1)
 
+                function ask_delete(template){
+                    to_delete.value = template
+                    bootstrap.Modal.getOrCreateInstance(document.getElementById('delete_template_modal')).show()
+                }
 
                 async function delete_case(case_template){
+                    if (!case_template) return
                     const res = await fetch("/templating/delete_case/" + case_template.id, {
                         method: 'POST',
                         headers: {'X-CSRFToken': $('#csrf_token').val()}
@@ -267,10 +269,8 @@
                         let index = templates_list.value.templates.indexOf(case_template)
                         if(index > -1)
                             templates_list.value.templates.splice(index, 1)
-
-                        var myModalEl = document.getElementById('delete_template_modal_'+case_template.id);
-                        var modal = bootstrap.Modal.getInstance(myModalEl)
-                        modal.hide();
+                        bootstrap.Modal.getOrCreateInstance(document.getElementById('delete_template_modal')).hide()
+                        to_delete.value = null
                     }
                     display_toast(res)
                 }
@@ -286,25 +286,24 @@
                     search_query.value = e.target.value
                     searchTimer = setTimeout(() => fetch_templates(1), 300)
                 }
-                
-
-
-
 
                 return {
                     message_list,
-                    getTextColor,
-                    mapIcon,
-                    truncateText,
-                    dayjs,
-                    expandedCases,
-
                     templates_list,
                     current_page,
+                    loading,
+                    view,
+                    per_page,
+                    DEFAULT_PER_PAGE,
+                    set_per_page,
+                    set_view,
+                    to_delete,
 
                     can_manage_templates,
+                    has_active_filters,
                     on_tag_filter_change,
 
+                    ask_delete,
                     delete_case,
                     fetch_templates,
                     onInput,

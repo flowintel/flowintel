@@ -646,9 +646,34 @@ class Role(db.Model):
             "importer": self.importer
         }
 
+class File_Folder(db.Model):
+    """A folder of the file manager, for the files of a case (case_id) or of a task (task_id).
+    parent_id empty = at the root. Deleting a folder is done by files_core (move up or delete all)."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    uuid = db.Column(db.String(36), index=True, unique=True, default=lambda: str(uuid.uuid4()))
+    name = db.Column(db.String(255), nullable=False)
+    parent_id = db.Column(db.Integer, db.ForeignKey('file__folder.id', ondelete="CASCADE"), nullable=True, index=True)
+    case_id = db.Column(db.Integer, db.ForeignKey(FK_CASE_ID, ondelete="CASCADE"), nullable=True, index=True)
+    task_id = db.Column(db.Integer, db.ForeignKey(FK_TASK_ID, ondelete="CASCADE"), nullable=True, index=True)
+    creation_date = db.Column(db.DateTime, default=lambda: datetime.datetime.now(tz=datetime.timezone.utc))
+    created_by = db.Column(db.Integer, nullable=True)
+
+    def to_json(self):
+        return {
+            "id": self.id,
+            "uuid": self.uuid,
+            "name": self.name,
+            "parent_id": self.parent_id,
+            "case_id": self.case_id,
+            "task_id": self.task_id,
+            "creation_date": self.creation_date.strftime('%Y-%m-%d %H:%M:%S') if self.creation_date else None,
+        }
+
+
 class File(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
-    name = db.Column(db.String(64), index=True)
+    name = db.Column(db.String(255), index=True)
+    folder_id = db.Column(db.Integer, db.ForeignKey('file__folder.id', ondelete="SET NULL"), nullable=True, index=True)
     task_id = db.Column(db.Integer, db.ForeignKey(FK_TASK_ID, ondelete="CASCADE"), nullable=True)
     case_id = db.Column(db.Integer, db.ForeignKey(FK_CASE_ID, ondelete="CASCADE"), nullable=True)
     uuid = db.Column(db.String(36), index=True, unique=True)
@@ -664,7 +689,8 @@ class File(db.Model):
             "uuid": self.uuid,
             "upload_date": self.upload_date.strftime('%Y-%m-%d %H:%M:%S') if self.upload_date else "Unknown",
             "file_size": self.file_size if self.file_size is not None else "Unknown",
-            "file_type": self.file_type if self.file_type else "Unknown"
+            "file_type": self.file_type if self.file_type else "Unknown",
+            "folder_id": self.folder_id
         }
 
 class Status(db.Model):

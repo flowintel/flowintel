@@ -5,6 +5,7 @@ import tag_badge from '/static/js/components/tag-badge.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import smart_editor from '/static/js/components/smart-editor.js'
 import smart_render from '/static/js/components/smart-render.js'
+import empty_state from '/static/js/components/empty_state.js'
 const { ref } = Vue
 export default {
 	delimiters: ['[[', ']]'],
@@ -12,7 +13,8 @@ export default {
 		tag_badge,
 		TaskUrlTool,
 		smart_editor,
-		smart_render
+		smart_render,
+		empty_state
 	},
 	props: {
 		templates_list: Object,
@@ -37,6 +39,10 @@ export default {
 		const task_template_usage = ref({});
 		const task_template_usage_loading = ref({});
 		const edit_mode = ref(-1)
+		const selected_tab = ref('main')
+		const nb_open_subtasks = () => props.template.subtasks.filter(s => !s.completed).length
+		const has_tags = () => !!((props.template.custom_tags || []).length || (props.template.tags || []).length ||
+			(props.template.galaxies || []).length || (props.template.clusters || []).length)
 		const note_editor_render = ref([])
 		const dayjs = window.dayjs
 
@@ -268,6 +274,9 @@ export default {
 		}
 
 		return {
+			selected_tab,
+			nb_open_subtasks,
+			has_tags,
 			can_manage_templates,
 			note_editor_render,
 			dayjs,
@@ -299,51 +308,42 @@ export default {
 		}
 	},
 	template: `
-	<div style="display: flex;"> 
-        <a href="javascript:void(0)"
-		class="list-group-item list-group-item-action case-index-list"
-		style="border-top-left-radius: 15px; border-top-right-radius: 15px;"
-		@click="toggleCollapse(template.id)"
-		>        
-            <div class="d-flex w-100 justify-content-between">
-                <h5 class="mb-1"><i class="fa-solid fa-clipboard-list fa-sm me-2"></i>[[ key_loop+1 ]]-[[ template.title ]]</h5>
-            </div>
-            <div class="case-meta-grid" style="margin-bottom: 4px;">
-				<div class="case-meta-item" v-if="template.creation_date" :title="'Created: ' + template.creation_date">
-                    <i class="fa-solid fa-calendar-plus fa-fw"></i>
-                    <span class="meta-label">Created</span>
-                    <span class="meta-value">[[ dayjs.utc(template.creation_date).fromNow() ]]</span>
-                </div>
-                <div class="case-meta-item" v-if="template.last_modif" :title="'Modified: ' + template.last_modif">
-                    <i class="fa-solid fa-clock-rotate-left fa-fw"></i>
-                    <span class="meta-label">Modified</span>
-                    <span class="meta-value">[[ dayjs.utc(template.last_modif).fromNow() ]]</span>
-                </div>
-                <div class="case-meta-item" v-if="template.uuid" :title="template.uuid">
-                    <i class="misp-icon misp-icon-attribute misp-simple fa-fw"></i>
-                    <span class="meta-label">UUID</span>
-                    <span class="meta-value" style="font-family: monospace; font-size: 0.8em;">[[template.uuid]]</span>
-                </div>
-                <div class="case-meta-item" v-if="template.version">
-                    <i class="fa-solid fa-code-branch fa-fw"></i>
-                    <span class="meta-label">Version</span>
-                    <span class="meta-value">v[[template.version]]</span>
-                </div>
-            </div>
-            <div class="d-flex w-100 justify-content-between">
-                <template v-if="template.description">
+	<div class="ct-item ctt-item">
+	<div class="ct-head">
+		<div v-if="can_manage_templates && task_in_case" class="task-drag-handle" title="Drag to reorder">
+			<i class="fa-solid fa-grip-vertical"></i>
+		</div>
+		<div class="ct-main" role="button" tabindex="0" :aria-controls="'collapse'+template.id"
+			@click="toggleCollapse(template.id)" @keydown.enter.self="toggleCollapse(template.id)">
+
+			<div class="ct-title-row">
+				<i class="fa-solid fa-angle-right ct-chevron"></i>
+				<span class="cl-id ct-num">#[[ key_loop + 1 ]]</span>
+				<span class="ct-title">[[ template.title ]]</span>
+				<span v-if="template.version" class="ctl-version" title="Version">v[[ template.version ]]</span>
+			</div>
+
+			<div class="ct-meta">
+				<span v-if="template.last_modif" :title="'Modified: ' + template.last_modif"><i class="fa-solid fa-arrows-rotate"></i>[[ dayjs.utc(template.last_modif).fromNow() ]]</span>
+				<span v-if="template.creation_date" :title="'Created: ' + template.creation_date"><i class="fa-solid fa-calendar-plus"></i>[[ dayjs.utc(template.creation_date).fromNow() ]]</span>
+				<span v-if="template.time_required" title="Time required"><i class="fa-solid fa-clock"></i>[[ template.time_required ]]</span>
+				<span v-if="template.uuid" :title="'UUID: ' + template.uuid"><i class="misp-icon misp-icon-attribute misp-simple"></i><code class="ctl-uuid">[[ template.uuid ]]</code></span>
+				<span class="cl-counts ct-counts">
+					<span title="Notes"><i class="fa-solid fa-note-sticky"></i>[[ template.notes.length ]]</span>
+					<span title="Urls/Tools"><i class="fa-solid fa-link"></i>[[ template.urls_tools.length ]]</span>
+					<span title="Subtasks"><i class="fa-regular fa-square-check"></i>[[ template.subtasks.length ]]</span>
+				</span>
+			</div>
+
+			<div class="ct-desc">
+				<template v-if="template.description">
 					<template v-if="template.description.length > 300">
-						<div class="position-relative">
-							<button
-								type="button"
-								class="btn btn-outline-primary btn-sm float-end me-2"
+						<div class="position-relative w-100">
+							<button type="button" class="ct-icon-btn float-end ms-2"
 								@click.stop.prevent="expandedTasks[template.id] = !expandedTasks[template.id];"
-								title="See the full description"
-							>
+								:title="expandedTasks[template.id] ? 'Show less' : 'See the full description'">
 								<i :class="['fa-solid', expandedTasks[template.id] ? 'fa-chevron-up' : 'fa-chevron-down']"></i>
 							</button>
-
-							<!-- Show either truncated or full text -->
 							<smart_render :code="expandedTasks[template.id] ? template.description : truncateText(template.description)" language="markdown" :simple="true"></smart_render>
 						</div>
 					</template>
@@ -351,68 +351,59 @@ export default {
 						<smart_render :code="template.description" language="markdown" :simple="true" class="w-100"></smart_render>
 					</template>
 				</template>
-				<template v-else>
-					<p class="card-text"><i style="font-size: 12px;">No description</i></p>
-				</template>
-            </div>
-            <div class="d-flex w-100 justify-content-between">
-                <p v-if="template.url" class="card-text">[[ template.url ]]</p>
-                <p v-else class="card-text"><i style="font-size: 12px;">No url</i></p>
-            </div>
-            <div v-for="instance in template.instances" :title="instance.description">
-                <img :src="'/static/icons/'+instance.icon" style="max-width: 30px;">
-                <i>[[instance.url]]</i>
-            </div>
-			<div class="tg-row" style="margin: 5px 0;">
-			    <tag_badge v-for="t in template.custom_tags" kind="custom" :label="t.name" :color="t.color" :icon-class="t.icon"></tag_badge>
-			    <tag_badge v-for="t in template.tags" kind="taxonomy" :label="t.name" :color="t.color" :title="t.description || t.name"></tag_badge>
-			    <tag_badge v-for="g in template.galaxies" kind="galaxy" :label="g.name" :icon-name="g.icon" :title="g.description || g.name"></tag_badge>
-			    <tag_badge v-for="c in template.clusters" kind="cluster" :label="c.tag" :icon-name="c.icon" :title="c.description || c.tag" :meta="c.meta || ''"></tag_badge>
+				<span v-else class="cl-none fst-italic">No description</span>
 			</div>
-			<div class="d-flex w-100 justify-content-between">
-				<span class="badge rounded-pill" style="color: black; background-color: aliceblue; font-weight: normal">
-					<i>[[template.urls_tools.length]] Urls/Tools</i>
-				</span>
-				<span class="badge rounded-pill" style="color: black; background-color: aliceblue; font-weight: normal">
-					<i>[[template.notes.length]] Notes</i>
+
+			<div v-if="template.url" class="ct-url" :title="template.url"><i class="fa-solid fa-globe"></i>[[ template.url ]]</div>
+
+			<div v-if="template.instances && template.instances.length" class="ctt-instances">
+				<span v-for="instance in template.instances" class="ctt-instance" :title="instance.description">
+					<img :src="'/static/icons/'+instance.icon" alt="">[[ instance.url ]]
 				</span>
 			</div>
-			<div class="mt-1 card card-body" v-if="template.subtasks.length" style="filter:drop-shadow(1px 1px 2px rgba(181, 181, 181, 0.5))">
-				<div style="margin-bottom: 3px"><b><u>Subtasks: </u></b></div>
-				<template v-for="subtask in template.subtasks">
-					<div v-if="!subtask.completed" style="display: flex;">
-						<div class="subtask-tree"></div>
-						[[subtask.description]]
-					</div>
+
+			<div v-if="has_tags()" class="tg-row">
+				<tag_badge v-for="t in template.custom_tags" kind="custom" :label="t.name" :color="t.color" :icon-class="t.icon"></tag_badge>
+				<tag_badge v-for="t in template.tags" kind="taxonomy" :label="t.name" :color="t.color" :title="t.description || t.name"></tag_badge>
+				<tag_badge v-for="g in template.galaxies" kind="galaxy" :label="g.name" :icon-name="g.icon" :title="g.description || g.name"></tag_badge>
+				<tag_badge v-for="c in template.clusters" kind="cluster" :label="c.tag" :icon-name="c.icon" :title="c.description || c.tag" :meta="c.meta || ''"></tag_badge>
+			</div>
+
+			<ul v-if="nb_open_subtasks() > 0" class="ma-subtasks ct-subtasks">
+				<li class="ct-subtasks-label">Subtasks</li>
+				<template v-for="subtask in template.subtasks" :key="subtask.id">
+					<li v-if="!subtask.completed"><i class="fa-regular fa-square"></i><span class="ma-subtask-text">[[ subtask.description ]]</span></li>
 				</template>
+			</ul>
+
+			<div class="ct-foot">
+				<span></span>
+				<div v-if="can_manage_templates" class="ct-actions" @click.stop @keydown.stop>
+					<a class="ct-icon-btn ct-act ct-act--edit" :href="case_id ? '/templating/edit_task/' + template.id + '?case_id=' + case_id : '/templating/edit_task/' + template.id" title="Edit the task template">
+						<i class="fa-solid fa-pen-to-square fa-fw"></i>
+					</a>
+					<button v-if="task_in_case" type="button" class="ct-icon-btn" @click="remove_task(template, templates_list)" title="Remove the task from the case template">
+						<i class="fa-solid fa-link-slash fa-fw"></i>
+					</button>
+					<button type="button" class="ct-icon-btn ct-icon-btn--danger" title="Delete the task template" data-bs-toggle="modal"
+						:data-bs-target="'#delete_task_template_modal_'+template.id" @click="load_task_template_usage(template)">
+						<i class="fa-solid fa-trash fa-fw"></i>
+					</button>
+				</div>
 			</div>
-        </a>
-		<div v-if="can_manage_templates">
-			<div>
-				<a class="btn btn-primary" :href="case_id ? '/templating/edit_task/' + template.id + '?case_id=' + case_id : '/templating/edit_task/' + template.id" type="button" title="Edit the task template">
-					<i class="fa-solid fa-pen-to-square fa-fw"></i>
-				</a>
-			</div>
-			<div>
-            	<button v-if="task_in_case" class="btn btn-warning" @click="remove_task(template, templates_list)" title="Remove the task from the case template">
-					<i class="fa-solid fa-trash fa-fw"></i>
-				</button>
-			</div>
-			<div>
-				<button type="button" class="btn btn-danger" title="Delete the task template" data-bs-toggle="modal" 
-				:data-bs-target="'#delete_task_template_modal_'+template.id" @click="load_task_template_usage(template)">
-					<i class="fa-solid fa-trash fa-fw"></i>
-				</button>
-			</div>
-        </div>
+		</div>
 	</div>
 
 	<!-- Modal delete task template -->
-	<div class="modal fade" :id="'delete_task_template_modal_'+template.id" tabindex="-1" aria-labelledby="delete_task_template_modal" aria-hidden="true">
+	<div class="modal fade fi-modal" :id="'delete_task_template_modal_'+template.id" tabindex="-1" aria-hidden="true">
 		<div class="modal-dialog">
 			<div class="modal-content">
 				<div class="modal-header">
-					<h1 class="modal-title fs-5" id="delete_task_template_modal">Delete '[[template.title]]' ?</h1>
+					<span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-trash"></i></span>
+					<div class="fi-modal-heading">
+						<h1 class="modal-title">Delete '[[template.title]]'?</h1>
+						<div class="fi-modal-sub">The task template is removed for good, also from the case templates that use it.</div>
+					</div>
 					<button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 				</div>
 				<div class="modal-body">
@@ -422,193 +413,222 @@ export default {
 						</div>
 					</div>
 					<div v-else-if="is_task_template_used(template)">
-						<div class="alert alert-info mb-3" role="alert">
-							This task template is used in the following case templates.
+						<label class="fi-label">Used in these case templates</label>
+						<div class="ct-sub-list">
+							<div v-for="case_template in get_task_template_usage(template)" class="ct-row">
+								<i class="fa-solid fa-folder-open me-2" style="color: var(--fi-accent, #1f3763)"></i>
+								<a :href="'/templating/case/' + case_template.id" target="_blank" class="text-decoration-none">[[case_template.title]]</a>
+								<i class="fa-solid fa-arrow-up-right-from-square fa-xs ms-2 text-body-secondary"></i>
+							</div>
 						</div>
-						<ul class="list-group list-group-flush">
-							<li v-for="case_template in get_task_template_usage(template)" class="list-group-item px-0">
-								<a :href="'/templating/case/' + case_template.id" target="_blank" class="text-decoration-none">
-									<i class="fa-solid fa-external-link-alt fa-sm me-1"></i>
-									[[case_template.title]]
-								</a>
-							</li>
-						</ul>
 					</div>
-					<div v-else>
-						Are you sure you want to delete this task template?
-					</div>
+					<div v-else class="text-body-secondary">This task template is not used in any case template.</div>
 				</div>
 				<div class="modal-footer">
-					<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-					<button class="btn btn-danger btn-sm" :disabled="is_task_template_usage_loading(template)" @click="delete_task(template, templates_list)"><i class="fa-solid fa-trash"></i> Confirm</button>
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+					<button class="btn btn-danger" :disabled="is_task_template_usage_loading(template)" @click="delete_task(template, templates_list)"><i class="fa-solid fa-trash me-1"></i> Delete</button>
 				</div>
 			</div>
 		</div>
 	</div>
 
-	
-	<!-- Collapse Part -->
-	<div class="collapse" :id="'collapse'+template.id">
-		<div class="card card-body" style="background-color: whitesmoke;">
-			<template v-if="template.time_required">
-				<div class="row">
-					<div class="col-auto">
-						<fieldset class="analyzer-select-case" style="text-align: center;">
-							<legend class="analyzer-select-case">
-								<i class="fa-solid fa-clock fa-sm me-1"></i><span class="section-title">Time required</span>
-							</legend>
-							[[template.time_required]]
-						</fieldset>
+	<!-- Modal create subtask -->
+	<div class="modal fade fi-modal" :id="'create_subtask_'+template.id" tabindex="-1" aria-hidden="true">
+		<div class="modal-dialog modal-lg">
+			<div class="modal-content">
+				<div class="modal-header">
+					<span class="fi-modal-icon"><i class="fa-solid fa-list-check"></i></span>
+					<div class="fi-modal-heading">
+						<h1 class="modal-title">Add a subtask</h1>
+						<div class="fi-modal-sub">A smaller step of this task template</div>
 					</div>
+					<button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 				</div>
-				<hr>
-			</template>
-
-			<TaskUrlTool :task="template" :cases_info="cases_info" :is_template="true"></TaskUrlTool>
-
-			<div>
-				<fieldset class="analyzer-select-case">
-					<legend class="analyzer-select-case">
-						<i class="fa-solid fa-list fa-sm me-1"></i><span class="section-title">Subtasks</span>
-						<template v-if="can_manage_templates">
-							<button class="btn btn-primary btn-sm" title="Add new subtask" data-bs-toggle="modal" :data-bs-target="'#create_subtask_'+template.id" style="float: right; margin-left:3px;">
-								<i class="fa-solid fa-plus"></i>
-							</button>
-						</template>
-					</legend>
-					<template v-for="subtask in template.subtasks">
-						<div>
-							[[subtask.description]]
-							<template v-if="can_manage_templates">
-								<button @click="delete_subtask(template, subtask.id)" class="btn btn-danger btn-sm" style="float: right;" ><i class="fa-solid fa-trash"></i></button>
-								<button class="btn btn-primary btn-sm" title="Edit subtask" data-bs-toggle="modal" :data-bs-target="'#edit_subtask_'+subtask.id" style="float: right;">
-									<i class="fa-solid fa-pen-to-square"></i>
-								</button>
-							</template>
-						</div>
-						<hr>
-						<!-- Modal edit subtask -->
-						<div class="modal fade" :id="'edit_subtask_'+subtask.id" tabindex="-1" aria-labelledby="edit_subtask_modal" aria-hidden="true">
-							<div class="modal-dialog modal-lg">
-								<div class="modal-content">
-									<div class="modal-header">
-										<h1 class="modal-title fs-5" id="edit_subtask_modal">Edit subtask</h1>
-										<button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-									</div>
-									<div class="modal-body">
-										<textarea class="form-control" :value="subtask.description" :id="'edit-subtask-'+subtask.id"/>
-										<div :id="'edit-subtask-error-'+subtask.id"></div>
-									</div>
-									<div class="modal-footer">
-										<button @click="edit_subtask(template, subtask.id)" class="btn btn-primary">Submit</button>
-									</div>
-								</div>
-							</div>
-						</div>
-					</template>
-				</fieldset>
-
-				<!-- Modal create subtask -->
-				<div class="modal fade" :id="'create_subtask_'+template.id" tabindex="-1" aria-labelledby="create_subtask_modal" aria-hidden="true">
-					<div class="modal-dialog modal-lg">
-						<div class="modal-content">
-							<div class="modal-header">
-								<h1 class="modal-title fs-5" id="create_subtask_modal">Create subtask</h1>
-								<button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-							</div>
-							<div class="modal-body">
-								<b>Create a new subtask</b>
-								<br>
-								<textarea class="form-control" :id="'create-subtask-'+template.id"/>
-								<div :id="'create-subtask-error-'+template.id"></div>
-							</div>
-							<div class="modal-footer">
-								<button @click="create_subtask(template)" class="btn btn-primary">Submit</button>
-							</div>
-						</div>
-					</div>
+				<div class="modal-body">
+					<label class="fi-label" :for="'create-subtask-'+template.id">Subtask</label>
+					<textarea class="form-control" rows="3" :id="'create-subtask-'+template.id" placeholder="e.g. Collect the logs of the proxy"></textarea>
+					<div class="small mt-1" :id="'create-subtask-error-'+template.id"></div>
 				</div>
-			</div>
-			<hr>
-			<div v-if="can_manage_templates">
-				<fieldset class="analyzer-select-case">
-					<legend class="analyzer-select-case">
-						<i class="fa-solid fa-note-sticky fa-sm me-1"></i><span class="section-title">Notes</span>
-						<button class="btn btn-primary btn-sm me-1" title="Add notes" @click="add_notes_task()">
-							<i class="fa-solid fa-plus fa-fw"></i>
-						</button>
-					</legend>
-					<div v-if="template.notes.length">
-						<template v-for="template_note, key in template.notes">
-							<h5>#[[key+1]]</h5>
-							<div v-if="template_note.note">
-								<template v-if="edit_mode == template_note.id">
-									<div>
-										<button class="btn btn-primary" @click="modif_note(template, template_note.id, key)" type="button" :id="'note_'+template.id">
-											<div hidden>[[template.title]]</div>
-											Save
-										</button>
-									</div>
-									<smart_editor v-model="note_editor_render[key]" mode="markdown" class="mb-3"></smart_editor>
-								</template>
-								<template v-else>
-									<template v-if="can_manage_templates">
-										<button class="btn btn-primary btn-sm" @click="edit_note(template, template_note.id, key)" type="button" :id="'note_'+template.id">
-											<div hidden>[[template.title]]</div>
-											<small><i class="fa-solid fa-pen"></i></small> Edit
-										</button>
-										<button class="btn btn-danger btn-sm" @click="delete_note(template, template_note.id, key)">
-											<small><i class="fa-solid fa-trash"></i></small> Delete
-										</button>
-									</template>
-									<smart_render :code="template_note.note" language="markdown" class="mb-3"></smart_render>
-								</template>
-							</div>
-							<div v-else>
-								<template v-if="can_manage_templates">
-									<div>
-										<button class="btn btn-primary btn-sm" @click="modif_note(template, template_note.id, key)" type="button" :id="'note_'+template.id">
-											<div hidden>[[template.title]]</div>
-											Create
-										</button>
-										<button class="btn btn-danger btn-sm" @click="delete_note(template, template_note.id, key)">
-											<small><i class="fa-solid fa-trash"></i></small> Delete
-										</button>
-									</div>
-									<smart_editor v-model="note_editor_render[key]" mode="markdown" class="mb-3"></smart_editor>
-								</template>
-							</div>
-						</template>
-					</div>
-					<div v-else>
-						<template v-if="can_manage_templates">
-							<div>
-								<button class="btn btn-primary btn-sm" @click="modif_note(template, -1, 0)" type="button" :id="'note_'+template.id" style="margin-bottom: 3px;">
-									<div hidden>[[template.title]]</div>
-									Create
-								</button>
-							</div>
-							<smart_editor v-model="note_editor_render[0]" mode="markdown" class="mb-3"></smart_editor>
-						</template>
-					</div>
-				</fieldset>
-			</div>
-			<div v-else>
-				<fieldset class="analyzer-select-case">
-					<legend class="analyzer-select-case">
-						<i class="fa-solid fa-note-sticky fa-sm me-1"></i><span class="section-title">Notes</span>
-					</legend>
-					<div v-if="template.notes.length">
-						<template v-for="template_note, key in template.notes">
-							<h5>#[[key+1]]</h5>
-							<div v-if="template_note.note">
-								<smart_render :code="template_note.note" language="markdown" class="mb-3"></smart_render>
-							</div>
-						</template>
-					</div>
-				</fieldset>
+				<div class="modal-footer">
+					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+					<button @click="create_subtask(template)" class="btn btn-primary"><i class="fa-solid fa-plus me-1"></i> Add</button>
+				</div>
 			</div>
 		</div>
+	</div>
+
+	<!-- Collapse Part -->
+	<div class="collapse" :id="'collapse'+template.id">
+		<div class="task-panel ct-panel">
+			<ul class="nav nav-tabs ct-tabs">
+				<li class="nav-item">
+					<button :class="['nav-link', { active: selected_tab == 'main' }]" @click="selected_tab = 'main'">
+						<i class="fa-solid fa-house fa-sm me-1"></i><span class="section-title">Main</span>
+					</button>
+				</li>
+				<li class="nav-item">
+					<button :class="['nav-link', { active: selected_tab == 'notes' }]" @click="selected_tab = 'notes'">
+						<i class="fa-solid fa-note-sticky fa-sm me-1"></i><span class="section-title">Notes<template v-if="template.notes.length"> ([[ template.notes.length ]])</template></span>
+					</button>
+				</li>
+			</ul>
+
+			<div v-show="selected_tab == 'main'" class="ctt-panel-grid">
+				<div v-if="template.time_required" class="task-section">
+					<div class="task-section-header">
+						<i class="fa-solid fa-clock fa-sm me-1"></i><span class="section-title">Time required</span>
+						<span class="ct-section-badge">[[ template.time_required ]]</span>
+					</div>
+				</div>
+
+				<TaskUrlTool :task="template" :cases_info="cases_info" :is_template="true"></TaskUrlTool>
+
+				<div class="task-section">
+					<div class="task-section-header">
+						<i class="fa-solid fa-list fa-sm me-1"></i><span class="section-title">Subtasks</span>
+						<span class="ct-section-badge">[[ template.subtasks.length ]]</span>
+						<div v-if="can_manage_templates" class="fi-head-actions">
+							<button class="btn btn-primary btn-sm" title="Add a new subtask" data-bs-toggle="modal" :data-bs-target="'#create_subtask_'+template.id">
+								<i class="fa-solid fa-plus"></i>
+							</button>
+						</div>
+					</div>
+					<div class="task-section-body">
+						<div v-if="template.subtasks.length" class="ct-sub-list">
+							<template v-for="(subtask, i) in template.subtasks" :key="subtask.id">
+								<div class="ct-row ctt-sub-row">
+									<span class="ct-sub-num">[[ i + 1 ]]</span>
+									<span class="ct-row-text">[[ subtask.description ]]</span>
+									<span v-if="can_manage_templates" class="ct-row-actions">
+										<button class="ct-icon-btn" title="Edit the subtask" data-bs-toggle="modal" :data-bs-target="'#edit_subtask_'+subtask.id">
+											<i class="fa-solid fa-pen-to-square"></i>
+										</button>
+										<button class="ct-icon-btn ct-icon-btn--danger" @click="delete_subtask(template, subtask.id)" title="Delete the subtask">
+											<i class="fa-solid fa-trash"></i>
+										</button>
+									</span>
+								</div>
+								<!-- Modal edit subtask -->
+								<div class="modal fade fi-modal" :id="'edit_subtask_'+subtask.id" tabindex="-1" aria-hidden="true">
+									<div class="modal-dialog modal-lg">
+										<div class="modal-content">
+											<div class="modal-header">
+												<span class="fi-modal-icon"><i class="fa-solid fa-pen-to-square"></i></span>
+												<div class="fi-modal-heading">
+													<h1 class="modal-title">Edit the subtask</h1>
+													<div class="fi-modal-sub">Change the text of this step</div>
+												</div>
+												<button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+											</div>
+											<div class="modal-body">
+												<label class="fi-label" :for="'edit-subtask-'+subtask.id">Subtask</label>
+												<textarea class="form-control" rows="3" :value="subtask.description" :id="'edit-subtask-'+subtask.id"></textarea>
+												<div class="small mt-1" :id="'edit-subtask-error-'+subtask.id"></div>
+											</div>
+											<div class="modal-footer">
+												<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+												<button @click="edit_subtask(template, subtask.id)" class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+											</div>
+										</div>
+									</div>
+								</div>
+							</template>
+						</div>
+						<span v-else class="cl-none fst-italic">No subtask</span>
+					</div>
+				</div>
+			</div>
+
+			<div v-show="selected_tab == 'notes'">
+				<div v-if="can_manage_templates && template.notes.length" class="ct-tab-bar ct-actbar">
+					<button class="btn btn-primary btn-sm" title="Add a new note" @click="add_notes_task()">
+						<i class="fa-solid fa-plus me-1"></i> New note
+					</button>
+				</div>
+
+				<div v-if="template.notes.length" class="ct-notes">
+					<template v-for="template_note, key in template.notes" :key="template_note.id">
+						<div :class="['ct-note', 'ctt-note', { 'is-editing': edit_mode == template_note.id || !template_note.note }]">
+							<!-- Existing note -->
+							<template v-if="template_note.note">
+								<template v-if="edit_mode == template_note.id">
+									<div class="ct-note-head">
+										<span class="cl-id">#[[key+1]]</span>
+										<span class="ct-note-state"><i class="fa-solid fa-pen me-1"></i>Editing</span>
+										<div class="ct-note-actions">
+											<button class="btn btn-primary btn-sm" @click="modif_note(template, template_note.id, key)" type="button" :id="'note_'+template.id">
+												<div hidden>[[template.title]]</div>
+												<i class="fa-solid fa-floppy-disk me-1"></i> Save
+											</button>
+										</div>
+									</div>
+									<div class="ct-note-body">
+										<smart_editor v-model="note_editor_render[key]" mode="markdown"></smart_editor>
+									</div>
+								</template>
+								<template v-else>
+									<div class="ct-note-head">
+										<span class="cl-id">#[[key+1]]</span>
+										<div v-if="can_manage_templates" class="ct-note-actions ct-note-actions--left">
+											<button class="ct-icon-btn ct-act ct-act--edit" @click="edit_note(template, template_note.id, key)" :id="'note_'+template.id" title="Edit the note">
+												<div hidden>[[template.title]]</div>
+												<i class="fa-solid fa-pen"></i>
+											</button>
+											<button class="ct-icon-btn ct-note-del" @click="delete_note(template, template_note.id, key)" title="Delete the note">
+												<i class="fa-solid fa-trash"></i>
+											</button>
+										</div>
+									</div>
+									<div class="ct-note-body">
+										<smart_render :code="template_note.note" language="markdown"></smart_render>
+									</div>
+								</template>
+							</template>
+							<!-- Empty note (just added): write it -->
+							<template v-else-if="can_manage_templates">
+								<div class="ct-note-head">
+									<span class="cl-id">#[[key+1]]</span>
+									<span class="ct-note-state"><i class="fa-solid fa-pen me-1"></i>New note</span>
+									<div class="ct-note-actions">
+										<button class="btn btn-outline-secondary btn-sm" @click="delete_note(template, template_note.id, key)" title="Delete the note">
+											<i class="fa-solid fa-trash me-1"></i> Delete
+										</button>
+										<button class="btn btn-primary btn-sm" @click="modif_note(template, template_note.id, key)" type="button" :id="'note_'+template.id">
+											<div hidden>[[template.title]]</div>
+											<i class="fa-solid fa-floppy-disk me-1"></i> Create
+										</button>
+									</div>
+								</div>
+								<div class="ct-note-body">
+									<smart_editor v-model="note_editor_render[key]" mode="markdown"></smart_editor>
+								</div>
+							</template>
+						</div>
+					</template>
+				</div>
+
+				<!-- No note yet -->
+				<template v-else>
+					<div v-if="can_manage_templates" class="ct-note is-editing">
+						<div class="ct-note-head">
+							<span class="cl-id">#1</span>
+							<span class="ct-note-state"><i class="fa-solid fa-pen me-1"></i>New note</span>
+							<div class="ct-note-actions">
+								<button class="btn btn-primary btn-sm" @click="modif_note(template, -1, 0)" type="button" :id="'note_'+template.id">
+									<div hidden>[[template.title]]</div>
+									<i class="fa-solid fa-floppy-disk me-1"></i> Create
+								</button>
+							</div>
+						</div>
+						<div class="ct-note-body">
+							<smart_editor v-model="note_editor_render[0]" mode="markdown"></smart_editor>
+						</div>
+					</div>
+					<empty_state v-else icon="fa-solid fa-note-sticky" title="No note yet" hint="This task template has no note."></empty_state>
+				</template>
+			</div>
+		</div>
+	</div>
 	</div>
 	`
 }

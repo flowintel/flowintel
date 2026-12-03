@@ -10,6 +10,10 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/theme-bridge.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-editor.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
 <script>
     // Pass permissions to Vue components via window object
     {% set can_manage_templates = current_user.is_admin() or current_user.is_template_editor() %}
@@ -68,8 +72,16 @@
 	</div>
     <!-- Search bar -->
 
-    <app-pagination v-if="templates_list" class="my-3" :current-page="current_page" :nb-pages="templates_list.nb_pages"
-                    @page="fetch_template"></app-pagination>
+    <div class="cl-toolbar" v-if="templates_list">
+        <label v-if="templates_list && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of task templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Task templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
+        <app-pagination :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_template" scroll="page"></app-pagination>
+        <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'task template' : 'task templates' ]]</span>
+    </div>
 
     <template v-if="templates_list">
         <template v-for="template, key in templates_list.templates" :key="template.id">
@@ -80,9 +92,9 @@
     </template>
     <loading_overlay v-else :loading="true" :empty="true" label="Loading task templates…">
         <template #skeleton>
-            <div v-for="i in 4" :key="i" class="border rounded-4 p-3 mb-3">
+            <div class="lo-page"><div v-for="i in 12" :key="i" class="border rounded-4 p-3 mb-3">
                 <div class="d-flex justify-content-between">
-                    <span class="lo-sk" :style="{ width: (50 - i * 5) + '%' }"></span>
+                    <span class="lo-sk" :style="{ width: (30 + (i * 13) % 40) + '%' }"></span>
                     <span class="lo-sk lo-sk-sm" style="width:90px"></span>
                 </div>
                 <span class="lo-sk lo-sk-sm mt-2" style="width:75%"></span>
@@ -92,11 +104,20 @@
                     <span class="lo-sk lo-sk-pill" style="width:90px"></span>
                 </div>
             </div>
+        </div>
         </template>
     </loading_overlay>
 
-    <app-pagination v-if="templates_list" class="my-3" :current-page="current_page" :nb-pages="templates_list.nb_pages"
-                    @page="fetch_template"></app-pagination>
+    <div class="cl-toolbar cl-toolbar--bottom" v-if="templates_list">
+        <label v-if="templates_list && (templates_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of task templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Task templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
+        <app-pagination :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_template" scroll="page"></app-pagination>
+        <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'task template' : 'task templates' ]]</span>
+    </div>
 {% endblock %}
 
 
@@ -124,6 +145,17 @@
                 const sort_mode = ref('none')
                 let searchTimer = null
 
+                const DEFAULT_PER_PAGE = 25
+                const url_pp = parseInt(new URLSearchParams(location.search).get('per_page'))
+                const per_page = ref([10, 25, 50, 100].includes(url_pp) ? url_pp : DEFAULT_PER_PAGE)
+                function set_per_page(n) {
+                    per_page.value = n
+                    const u = new URL(location.href)
+                    if (n === DEFAULT_PER_PAGE) u.searchParams.delete('per_page'); else u.searchParams.set('per_page', n)
+                    history.replaceState(history.state, '', u)
+                    fetch_template(1)
+                }
+
                 let title_filter = false
                 let asc_desc = true
                 let temp_task_list = []
@@ -147,7 +179,7 @@
                     if(tag_filter_state.value.galaxies.length) galax = "&galaxies=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.galaxies))
                     if(tag_filter_state.value.clusters.length) clusters = "&clusters=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.clusters))
                     if(tag_filter_state.value.custom_tags.length) custom_tg = "&custom_tags=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.custom_tags))
-                    let url = `/templating/get_page_task_templates?page=${page}&or_and_taxo=${tag_filter_state.value.or_and_taxo}&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}&title=${title_filter}${tags}${taxo}${galax}${clusters}${custom_tg}`
+                    let url = `/templating/get_page_task_templates?page=${page}&per_page=${per_page.value}&or_and_taxo=${tag_filter_state.value.or_and_taxo}&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}&title=${title_filter}${tags}${taxo}${galax}${clusters}${custom_tg}`
                     if (search_query.value) url += '&q=' + encodeURIComponent(search_query.value)
                     const res = await fetch(url)
                     let loc = await res.json()
@@ -174,7 +206,7 @@
                         if(tag_filter_state.value.clusters.length) clusters = "&clusters=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.clusters))
                         if(tag_filter_state.value.custom_tags.length) custom_tg = "&custom_tags=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.custom_tags))
 
-                    let url = `/templating/get_page_task_templates?page=1&or_and_taxo=${tag_filter_state.value.or_and_taxo}&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}&title=${title_filter}${tags}${taxo}${galax}${clusters}${custom_tg}`
+                    let url = `/templating/get_page_task_templates?page=1&per_page=${per_page.value}&or_and_taxo=${tag_filter_state.value.or_and_taxo}&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}&title=${title_filter}${tags}${taxo}${galax}${clusters}${custom_tg}`
                     if (search_query.value) url += '&q=' + encodeURIComponent(search_query.value)
                     let res = await fetch(url)
                     
@@ -186,6 +218,8 @@
                         templates_list.value.templates = loc.templates.reverse()
                     }
                     templates_list.value.nb_pages = loc.nb_pages
+                    templates_list.value.total = loc.total
+                    current_page.value = 1
                     temp_task_list = templates_list.value.templates
                     
                 }
@@ -203,6 +237,9 @@
 
 
                 return {
+                    per_page,
+                    DEFAULT_PER_PAGE,
+                    set_per_page,
                     message_list,
                     templates_list,
                     current_page,

@@ -5,17 +5,50 @@
 {{ super() }}
 <style>
     small.text-danger.fw-bold { font-size: 0.6em; vertical-align: middle; }
-    .card-body .ss-compact.form-select-sm,
-    .card-body .ss-compact.form-control-sm {
-        padding: 1px 6px;
-        min-height: 0;
-        height: auto;
-        font-size: 0.8rem;
-        line-height: 1.4;
+    /* Inline editing (double-click a value) */
+    .ss-val {
+        display: inline-flex; align-items: center; gap: .4rem;
+        padding: 2px 6px; margin: -2px -6px; border-radius: 6px;
+        cursor: pointer; border: 1px dashed transparent;
+        transition: background-color .15s, border-color .15s;
     }
-    .card-body select.ss-compact.form-select-sm {
-        padding-right: 24px;
+    .ss-val:hover, .ss-val:focus-visible {
+        background: color-mix(in srgb, var(--fi-accent, #1f3763) 7%, var(--bs-body-bg));
+        border-color: color-mix(in srgb, var(--fi-accent, #1f3763) 35%, transparent);
+        outline: none;
     }
+    .ss-val-pen { font-size: .7rem; color: var(--fi-accent, #1f3763); opacity: 0; transition: opacity .15s; }
+    .ss-val:hover .ss-val-pen, .ss-val:focus-visible .ss-val-pen { opacity: .8; }
+    .ss-edit {
+        display: inline-flex; align-items: stretch; max-width: 100%;
+        border: 1px solid var(--fi-accent, #1f3763); border-radius: 8px;
+        background: var(--bs-body-bg); overflow: hidden;
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--fi-accent, #1f3763) 15%, transparent);
+    }
+    .ss-edit--wide { display: flex; width: 100%; }
+    .ss-edit input, .ss-edit select {
+        border: 0; background: transparent; color: var(--bs-body-color);
+        font-size: .82rem; padding: 3px 8px; min-width: 0; outline: none;
+    }
+    .ss-edit--wide input { flex: 1 1 auto; }
+    .ss-edit input[type=number] { width: 90px; font-family: var(--bs-font-monospace); }
+    .ss-edit-btn {
+        border: 0; border-left: 1px solid var(--bs-border-color);
+        background: var(--bs-tertiary-bg); color: var(--bs-secondary-color);
+        width: 30px; display: inline-flex; align-items: center; justify-content: center;
+        font-size: .8rem; transition: background-color .15s, color .15s;
+    }
+    .ss-edit-btn--save { color: var(--bs-success); }
+    .ss-edit-btn--save:hover { background: var(--bs-success); color: #fff; }
+    .ss-edit-btn--cancel:hover { background: var(--bs-danger-bg-subtle); color: var(--bs-danger); }
+    .ss-bool { display: inline-flex; padding: 2px; gap: 2px; background: var(--bs-tertiary-bg); }
+    .ss-bool button {
+        border: 0; background: transparent; border-radius: 6px; padding: 2px 10px;
+        font-size: .78rem; font-weight: 600; color: var(--bs-secondary-color);
+    }
+    .ss-bool button.is-on-true { background: var(--bs-success); color: #fff; }
+    .ss-bool button.is-on-false { background: var(--bs-secondary); color: #fff; }
+    .ss-edit-hint { font-size: .7rem; color: var(--bs-secondary-color); margin-left: .5rem; white-space: nowrap; }
 </style>
 {% endblock %}
 
@@ -23,42 +56,53 @@
 
 {# ── Inline-editing macros ── #}
 
+{% macro _val_open(key) %}<span v-if="!editing.{{ key }}" class="ss-val" role="button" tabindex="0" @dblclick="startEdit('{{ key }}')" @keydown.enter.prevent="startEdit('{{ key }}')" title="Double-click to edit">{% endmacro %}
+{% macro _val_close() %}<i class="fa-solid fa-pen ss-val-pen"></i></span>{% endmacro %}
+{% macro _edit_btns(key) %}
+    <button type="button" class="ss-edit-btn ss-edit-btn--save" @click="saveEdit('{{ key }}')" title="Save (Enter)"><i class="fa-solid fa-check"></i></button>
+    <button type="button" class="ss-edit-btn ss-edit-btn--cancel" @click="cancelEdit('{{ key }}')" title="Cancel (Esc)"><i class="fa-solid fa-xmark"></i></button>
+{% endmacro %}
+
 {% macro bool_edit(key, true_class='bg-success', false_class='bg-secondary') %}
-<span v-if="!editing.{{ key }}" @dblclick="startEdit('{{ key }}')" style="cursor: pointer;" title="Double-click to edit">
+{{ _val_open(key) }}
     <span class="badge" :class="editValues.{{ key }} ? '{{ true_class }}' : '{{ false_class }}'">
         [[ editValues.{{ key }} ? 'True' : 'False' ]]
     </span>
-</span>
-<span v-else class="d-inline-flex align-items-center gap-1">
-    <select class="form-select form-select-sm ss-compact" v-model="editValues.{{ key }}">
-        <option :value="true">True</option>
-        <option :value="false">False</option>
-    </select>
-    <button class="btn btn-sm p-0 text-success" @click="saveEdit('{{ key }}')" title="Save"><i class="fa-solid fa-floppy-disk"></i></button>
-    <button class="btn btn-sm p-0 text-secondary" @click="cancelEdit('{{ key }}')" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+{{ _val_close() }}
+<span v-else class="d-inline-flex align-items-center">
+    <span class="ss-edit" @keydown.enter.prevent="saveEdit('{{ key }}')" @keydown.esc.prevent="cancelEdit('{{ key }}')">
+        <span class="ss-bool">
+            <button type="button" data-ss-focus="{{ key }}" :class="{ 'is-on-true': editValues.{{ key }} }" @click="editValues.{{ key }} = true">True</button>
+            <button type="button" :class="{ 'is-on-false': !editValues.{{ key }} }" @click="editValues.{{ key }} = false">False</button>
+        </span>
+        {{ _edit_btns(key) }}
+    </span>
 </span>
 {% endmacro %}
 
 {% macro str_edit(key, code=true, empty_text='Not set') %}
-<span v-if="!editing.{{ key }}" @dblclick="startEdit('{{ key }}')" style="cursor: pointer;" title="Double-click to edit">
+{{ _val_open(key) }}
     {% if code %}<code v-if="editValues.{{ key }}">[[ editValues.{{ key }} ]]</code>{% else %}<span v-if="editValues.{{ key }}">[[ editValues.{{ key }} ]]</span>{% endif %}
     <span v-else class="text-muted">{{ empty_text }}</span>
-</span>
-<span v-else class="d-flex align-items-center gap-1">
-    <input type="text" class="form-control form-control-sm ss-compact flex-grow-1" v-model="editValues.{{ key }}">
-    <button class="btn btn-sm p-0 text-success" @click="saveEdit('{{ key }}')" title="Save"><i class="fa-solid fa-floppy-disk"></i></button>
-    <button class="btn btn-sm p-0 text-secondary" @click="cancelEdit('{{ key }}')" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+{{ _val_close() }}
+<span v-else class="ss-edit ss-edit--wide">
+    <input type="text" data-ss-focus="{{ key }}" v-model="editValues.{{ key }}" placeholder="{{ empty_text }}"
+           @keydown.enter.prevent="saveEdit('{{ key }}')" @keydown.esc.prevent="cancelEdit('{{ key }}')">
+    {{ _edit_btns(key) }}
 </span>
 {% endmacro %}
 
 {% macro int_edit(key) %}
-<span v-if="!editing.{{ key }}" @dblclick="startEdit('{{ key }}')" style="cursor: pointer;" title="Double-click to edit">
+{{ _val_open(key) }}
     <code>[[ editValues.{{ key }} ]]</code>
-</span>
-<span v-else class="d-inline-flex align-items-center gap-1">
-    <input type="number" class="form-control form-control-sm ss-compact" style="width: 80px;" v-model.number="editValues.{{ key }}" @keydown="filterNumericKey">
-    <button class="btn btn-sm p-0 text-success" @click="saveEdit('{{ key }}')" title="Save"><i class="fa-solid fa-floppy-disk"></i></button>
-    <button class="btn btn-sm p-0 text-secondary" @click="cancelEdit('{{ key }}')" title="Cancel"><i class="fa-solid fa-xmark"></i></button>
+{{ _val_close() }}
+<span v-else class="d-inline-flex align-items-center">
+    <span class="ss-edit">
+        <input type="number" data-ss-focus="{{ key }}" v-model.number="editValues.{{ key }}" @keydown="filterNumericKey"
+               @keydown.enter.prevent="saveEdit('{{ key }}')" @keydown.esc.prevent="cancelEdit('{{ key }}')">
+        {{ _edit_btns(key) }}
+    </span>
+    <span class="ss-edit-hint">Enter to save · Esc to cancel</span>
 </span>
 {% endmacro %}
 
@@ -958,6 +1002,10 @@
                 }
                 originalValues[key] = editValues[key]
                 editing[key] = true
+                setTimeout(() => {
+                    const el = document.querySelector(`[data-ss-focus="${key}"]`)
+                    if (el) { el.focus(); if (el.select) el.select() }
+                })
             }
 
             async function saveEdit(key) {
