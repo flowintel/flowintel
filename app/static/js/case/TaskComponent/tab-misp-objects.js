@@ -16,7 +16,6 @@ export default {
     setup(props) {
         const case_misp_objects = ref([])
         const case_misp_attributes = ref([])
-        const is_loading = ref(false)
         const can_manage_case_misp_objects = computed(() => {
             const permission = props.cases_info ? props.cases_info.permission : null
             if (!permission) return false
@@ -138,12 +137,6 @@ export default {
             }
         }
 
-        function get_attribute_label(attr) {
-            const attrType = attr.misp_attribute_type || attr.type || 'unknown'
-            const attrValue = attr.misp_attribute_value || attr.value || ''
-            return attrType + ': ' + attrValue
-        }
-
         function objectIconClass(objectName, extraClasses = '') {
             return mispObjectIconClass(objectName, extraClasses)
         }
@@ -174,12 +167,6 @@ export default {
             if (!obj) return ''
             const objectName = obj.misp_object_name || obj.object_name || ''
             return objectName
-        }
-
-        function format_attribute_preview(obj) {
-            const preview = obj && obj.attributes_preview ? obj.attributes_preview : []
-            if (!preview.length) return ''
-            return preview.join(' · ')
         }
 
         function format_case_object_label(obj) {
@@ -270,7 +257,6 @@ export default {
             obj_query, attr_query, filtered_objects, filtered_attributes, copy_value,
             case_misp_objects,
             case_misp_attributes,
-            is_loading,
             can_manage_case_misp_objects,
             can_manage_links,
             is_linked,
@@ -280,11 +266,9 @@ export default {
             unlink_misp_object,
             show_object,
             format_object_label,
-            format_attribute_preview,
             format_case_object_label,
             format_case_object_preview,
             unlink_misp_attribute,
-            get_attribute_label,
             get_attribute_type,
             get_attribute_value,
             get_attribute_relation,

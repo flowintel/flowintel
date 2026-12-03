@@ -940,7 +940,6 @@
             <div v-if="cases_info">
                 <casefiles
                     :case_id="cases_info.case.id"
-                    :case_files_list="case_files_list"
                     :cases_info="cases_info"
                     @files_change="(msg) => fetch_case_files()"
                     @note_change="on_connector_note_change">
