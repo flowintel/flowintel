@@ -1001,8 +1001,8 @@
         </div>
 
         <div class="cl-view ct-view-switch" role="group" aria-label="Display">
-            <button type="button" :class="{ 'is-active': task_view === 'cards' }" @click="set_task_view('cards')" title="Show the tasks as cards"><i class="fa-solid fa-grip"></i> Cards</button>
-            <button type="button" :class="{ 'is-active': task_view === 'table' }" @click="set_task_view('table')" title="Show the tasks as a table"><i class="fa-solid fa-table-list"></i> Table</button>
+            <button type="button" :class="{ 'is-active': shown_task_view === 'cards' }" @click="set_task_view('cards')" title="Show the tasks as cards"><i class="fa-solid fa-grip"></i> Cards</button>
+            <button type="button" :class="{ 'is-active': shown_task_view === 'table' }" @click="set_task_view('table')" :disabled="task_narrow" :title="task_narrow ? 'The window is too narrow for the table: widen it to use it' : 'Show the tasks as a table'"><i class="fa-solid fa-table-list"></i> Table</button>
         </div>
 
     </div>
@@ -1082,7 +1082,7 @@
             </ul>
 
             <template v-if="tasks_tab == 'main'">
-                <div v-if="task_view === 'table' && cases_info.tasks.length" class="ct-thead">
+                <div v-if="shown_task_view === 'table' && cases_info.tasks.length" class="ct-thead">
                     <span></span>
                     <span>#</span>
                     <span>Task</span>
@@ -1094,7 +1094,7 @@
                     <span class="ct-hide-md">Modified<span class="ct-col-resize" @mousedown.prevent="start_col_resize('modified', $event)" @dblclick="reset_col_width('modified')" title="Drag to resize · double-click to reset"></span></span>
                     <span class="text-end">Actions</span>
                 </div>
-                <div id="list-container" ref="task_list" :class="{ 'ct-table-mode': task_view === 'table' }">
+                <div id="list-container" ref="task_list" :class="{ 'ct-table-mode': shown_task_view === 'table' }">
                     <template v-for="task, key in visible_tasks" :key="task.id">
                         <div :id="`task-${task.id}`" :data-task-id="task.id" class="ct-item">
                             <case_tasks :cases_info="cases_info" 
@@ -1105,7 +1105,7 @@
                                         :open_closed="open_closed"
                                         :can_drag_reorder="can_drag_reorder || dragging_task?.task.id === task.id"
                                         :task_modules="task_modules"
-                                        :view="task_view">
+                                        :view="shown_task_view">
                             </case_tasks>
                         </div>
                     </template>
@@ -1275,6 +1275,11 @@
                     url_set('task_view', v, 'cards')       // "cards" is the default: not written in the URL
                 }
                 url_set('task_view', task_view.value, 'cards')   // the URL always tells the mode shown (a copied link opens the same way)
+                // Too narrow for the table: the tasks are shown as cards (the saved choice is kept and comes back when wide again)
+                const narrow_mq = window.matchMedia('(max-width: 991.98px)')
+                const task_narrow = ref(narrow_mq.matches)
+                narrow_mq.addEventListener('change', e => { task_narrow.value = e.matches })
+                const shown_task_view = computed(() => task_view.value === 'table' && task_narrow.value ? 'cards' : task_view.value)
                 // Table mode: column widths (px), resizable from the header, remembered per browser
                 const TASK_COL_DEFAULTS = { status: 175, tags: 280, users: 200, deadline: 155, content: 215, modified: 140 }
                 const task_cols = ref((() => { try { return { ...TASK_COL_DEFAULTS, ...JSON.parse(localStorage.getItem('fi-case-task-cols') || '{}') } } catch (e) { return { ...TASK_COL_DEFAULTS } } })())
@@ -2749,7 +2754,7 @@ async function autosave_case_note(){
                     timeline_view_mode,
                     subtab_misp,
                     tasks_tab,
-                    task_view, set_task_view, task_col_style, start_col_resize, reset_col_width,
+                    task_view, set_task_view, task_narrow, shown_task_view, task_col_style, start_col_resize, reset_col_width,
                     is_exporting,
                     nb_misp_objects,
                     nb_misp_attrs,
