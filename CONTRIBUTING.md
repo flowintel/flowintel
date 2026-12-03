@@ -9,7 +9,7 @@ Every commit containing code, tests, documentation, or other content generated o
 Place the trailer at the end of the commit message, separated from the body by a blank line. For example:
 
 ```text
-fix: preserve browser identity during chatbot requests
+fix: [chatbot] preserve browser identity during chatbot requests
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
