@@ -1338,7 +1338,7 @@ Distribute `flowintel-signing-public.asc` to anyone who needs to verify your sig
 
 #### Verify a signature externally
 
-When a recipient downloads a signed report from Flowintel, they receive two files: the report itself (for example `case-report.pdf`) and a detached signature file (for example `case-report.pdf.sig`). To verify the signature outside of Flowintel:
+Download both the signed Markdown and its detached signature from the report builder. When sharing the PDF, include these two files so recipients can verify the Markdown.
 
 1. Import the Flowintel public key (only needed once):
 
@@ -1349,7 +1349,7 @@ When a recipient downloads a signed report from Flowintel, they receive two file
 2. Verify the signature against the report:
 
     ```bash
-    gpg --verify case-report.pdf.sig case-report.pdf
+    gpg --verify case-123-report.md.sig case-123-report.md
     ```
 
 3. GPG prints the result. A valid signature looks like:

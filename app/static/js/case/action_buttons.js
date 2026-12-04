@@ -12,7 +12,6 @@ export default {
         const selected_merge = ref({})
         const selected_merge_input = ref("")
     const can_manage_templates = window.can_manage_templates || false
-    const is_admin = window.is_admin || false
 
         const canModifyCase = computed(() => {
             return canModifyPrivilegedCase(props.cases_info)
@@ -252,7 +251,6 @@ export default {
             canModifyCase,
         canForkCase,
             can_manage_templates,
-            is_admin,
             delete_case,
 			complete_case,
             fork_case,
@@ -300,7 +298,7 @@ export default {
                             <span class="btn btn-primary btn-sm"><i class="fa-solid fa-download"></i></span> Download
                         </a>
                     </li>
-                    <li v-if="is_admin">
+                    <li v-if="!cases_info.permission.read_only">
                         <a class="dropdown-item" :href="'/case/'+cases_info.case.id+'/report'" type="button" title="Create a case report">
                             <span class="btn btn-secondary btn-sm"><i class="fa-solid fa-file-lines"></i></span> Create case report
                         </a>

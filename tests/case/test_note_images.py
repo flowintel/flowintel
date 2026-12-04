@@ -236,6 +236,29 @@ def test_note_export_embeds_local_and_data_images(client, note_targets, tmp_path
         assert len([line for line in images.stdout.splitlines()[2:] if line.strip()]) == 2
 
 
+def test_case_report_includes_markdown_images_from_case_and_task_notes(client, note_targets):
+    cid, tid = note_targets
+    base = f'/case/{cid}'
+    case_image = upload(client, f'{base}/note_images', image_bytes(), filename='case-image.png').json
+    task_image = upload(client, f'{base}/task/{tid}/note_images', image_bytes(), filename='task-image.png').json
+    case_markdown = f"**Case evidence**\n\n![Case screenshot]({case_image['url']})"
+    task_markdown = f"![Task screenshot]({task_image['url']})\n\n```text\nEvidence log\n```"
+    assert client.post(f'{base}/modif_note_case', json={'notes': case_markdown}).status_code == 200
+    assert client.post(f'{base}/modif_note/{tid}?note_id=-1', json={'notes': task_markdown}).status_code == 200
+
+    url = f'{base}/report/generate'
+    response = client.post(url, json={'include_notes': True})
+    assert response.status_code == 200
+    report = response.json['report']
+    assert f'#### Case note\n\n{case_markdown}' in report
+    assert f'---\n\n{task_markdown}' in report
+    assert 'case-image.png' not in report and 'task-image.png' not in report
+
+    response = client.post(url, json={'include_title': True, 'include_notes': False})
+    assert response.status_code == 200
+    assert all(image['url'] not in response.json['report'] for image in (case_image, task_image))
+
+
 def test_export_does_not_embed_a_note_image_the_viewer_cannot_access(client, app, note_targets):
     if not shutil.which('pandoc'):
         pytest.skip('Pandoc is unavailable')
@@ -262,7 +285,9 @@ def test_export_does_not_embed_a_note_image_the_viewer_cannot_access(client, app
 
 
 @pytest.mark.parametrize('file_type', ['docx', 'pdf'])
-def test_export_embeds_only_enabled_valid_snapshots_matching_mermaid_blocks(client, app, note_targets, tmp_path, file_type):
+def test_export_embeds_only_enabled_valid_snapshots_matching_mermaid_blocks(
+    client, app, note_targets, tmp_path, file_type, monkeypatch,
+):
     executables = ('pandoc', 'xelatex', 'pdfimages') if file_type == 'pdf' else ('pandoc',)
     if not all(shutil.which(executable) for executable in executables):
         pytest.skip('Document export tools are unavailable')
@@ -289,8 +314,9 @@ def test_export_embeds_only_enabled_valid_snapshots_matching_mermaid_blocks(clie
         images = subprocess.run(['pdfimages', '-list', str(output)], capture_output=True, text=True, check=True)
         return len(images.stdout.splitlines()[2:])
 
+    monkeypatch.setitem(app.config, 'ENABLE_MERMAID_EXPORT', True)
     assert embedded_count(client.post(url, json=snapshots)) == 1
-    app.config['ENABLE_MERMAID_EXPORT'] = False
+    monkeypatch.setitem(app.config, 'ENABLE_MERMAID_EXPORT', False)
     assert embedded_count(client.post(url, json=snapshots)) == 0
 
 

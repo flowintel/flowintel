@@ -11,11 +11,12 @@ from .CaseCore import CaseModel, FILE_FOLDER
 from . import common_core as CommonModel
 from . import note_image_core
 from ..db_class.db import Case, Case_Link_Case, File, Task_User, User, DATETIME_FORMAT_FULL
-from ..decorators import editor_required, admin_required
+from ..decorators import editor_required
 from ..utils.logger import flowintel_log
 from ..utils.note_variables import resolve_variables, get_syntax_reference
 from ..utils.file_converter import convert_file_to_note_content
-from ..utils.gpg import sign_text
+from ..utils.gpg import gpg_enabled, sign_text
+from ..utils.utils import validate_file_size
 
 @case_blueprint.route("/<cid>/all_notes", methods=['GET'])
 @login_required
@@ -366,23 +367,44 @@ def remove_note_template(cid):
 
 @case_blueprint.route("/<cid>/report", methods=['GET'])
 @login_required
-@admin_required
+@editor_required
 def case_report(cid):
     """Render the report builder page for a case"""
     case = CommonModel.get_case(cid)
     if not case:
         abort(404)
-    return render_template("case/case_report.html", case=case)
+    if not CommonModel.can_view_case(case, current_user):
+        abort(403)
+    can_save_to_case = current_user.is_admin() or CommonModel.get_present_in_case(case.id, current_user)
+    return render_template(
+        "case/case_report.html", case=case, can_save_to_case=can_save_to_case,
+        can_sign_report=gpg_enabled(),
+    )
 
 
 @case_blueprint.route("/<cid>/report/generate", methods=['POST'])
 @login_required
-@admin_required
+@editor_required
 def case_report_generate(cid):
     """Generate and return the Markdown report text for a case"""
     case = CommonModel.get_case(cid)
     if not case:
         return {"message": "Case not found"}, 404
+    if not CommonModel.can_view_case(case, current_user):
+        return {"message": "Permission denied"}, 403
+
+    opts = request.json or {}
+    if (opts.get("include_audit") or opts.get("include_timeline")) and not current_user.is_admin():
+        return {"message": "Only administrators can include audit logs or timeline in a case report."}, 403
+
+    report_section_keys = (
+        "include_metadata", "include_title", "include_description",
+        "include_tasks", "include_files", "include_notes",
+        "include_tags", "include_objects", "include_standalone_attributes", "include_taxonomies",
+        "include_audit", "include_timeline",
+    )
+    if not any(opts.get(k) for k in report_section_keys):
+        return {"message": "Select at least one section to include in the report."}, 400
 
     import re as _re_mod
     _re_colour = _re_mod.compile(r'^#[0-9a-fA-F]{6}$')
@@ -434,17 +456,6 @@ def case_report_generate(cid):
         small = f'<small><b class="tg-tx">{_esc(galaxy_type)}</b></small> ' if galaxy_type else ''
         return f'<span class="tg-chip is-gx" title="{_esc(label)}"><i class="fas fa-circle-dot"></i><span>{small}{_esc(value)}</span></span>'
 
-    opts = request.json or {}
-
-    report_section_keys = (
-        "include_metadata", "include_title", "include_description",
-        "include_tasks", "include_files", "include_notes",
-        "include_tags", "include_objects", "include_taxonomies",
-        "include_audit", "include_timeline",
-    )
-    if not any(opts.get(k) for k in report_section_keys):
-        return {"message": "Select at least one section to include in the report."}, 400
-
     tasks = case.tasks.all()
 
     try:
@@ -489,7 +500,8 @@ def case_report_generate(cid):
             lines.append("- **Organisations:** —")
 
         linked = Case.query.join(Case_Link_Case, Case_Link_Case.case_id_2 == Case.id)\
-                            .filter(Case_Link_Case.case_id_1 == case.id).all()
+                            .filter(Case_Link_Case.case_id_1 == case.id,
+                                    CommonModel.visible_case_filter(current_user)).all()
         if linked:
             lines.append("- **Linked cases:** " + ", ".join(f"{lc.title} (#{lc.id})" for lc in linked))
         else:
@@ -510,7 +522,7 @@ def case_report_generate(cid):
         if case.ticket_id:
             lines.append(f"- **Ticket ID:** {case.ticket_id}")
 
-        case_connectors = CommonModel.get_case_connectors_name(cid)
+        case_connectors = CommonModel.get_case_connectors_name(case.id, current_user)
         if case_connectors:
             lines.append("- **Connectors:** " + ", ".join(case_connectors))
 
@@ -617,10 +629,7 @@ def case_report_generate(cid):
             has_notes = True
             lines.append("#### Case note")
             lines.append("")
-            resolved_case_note = resolve_variables(case.notes, case_id=case.id)
-            lines.append("```")
-            lines.extend(line.replace("```", "") for line in resolved_case_note.splitlines())
-            lines.append("```")
+            lines.append(resolve_variables(case.notes, case_id=case.id))
             lines.append("")
 
         task_note_sections = CaseModel.get_all_notes(case)
@@ -631,10 +640,7 @@ def case_report_generate(cid):
             for section in task_note_sections:
                 section_text = section["text"] if isinstance(section, dict) else section
                 task_id = section["task_id"] if isinstance(section, dict) else None
-                resolved_section = resolve_variables(section_text, case_id=case.id, task_id=task_id)
-                lines.append("```")
-                lines.extend(line.replace("```", "") for line in resolved_section.splitlines())
-                lines.append("```")
+                lines.append(resolve_variables(section_text, case_id=case.id, task_id=task_id))
                 lines.append("")
 
         if not has_notes:
@@ -779,17 +785,57 @@ def case_report_generate(cid):
     return result
 
 
+@case_blueprint.route("/<cid>/report/sign", methods=['POST'])
+@login_required
+@editor_required
+def case_report_sign(cid):
+    """Sign the edited Markdown draft for a case."""
+    case = CommonModel.get_case(cid)
+    if not case:
+        return {"message": "Case not found"}, 404
+    if not CommonModel.can_view_case(case, current_user):
+        return {"message": "Permission denied"}, 403
+    if not gpg_enabled():
+        return {"message": "GPG signing is disabled."}, 409
+
+    data = request.get_json(silent=True)
+    markdown = data.get("markdown") if isinstance(data, dict) else None
+    if not isinstance(markdown, str) or not markdown.strip():
+        return {"message": "Enter Markdown before signing the draft."}, 400
+
+    try:
+        signature = sign_text(markdown)
+    except UnicodeEncodeError:
+        return {"message": "The draft contains invalid Unicode."}, 400
+    except Exception:
+        current_app.logger.exception("Could not sign edited case report")
+        return {"message": "Could not sign the draft."}, 500
+    if not signature or not signature.get("signature"):
+        return {"message": "Could not sign the draft."}, 500
+
+    flowintel_log("audit", 200, "Edited case report signed", User=current_user.email, CaseId=case.id)
+    return signature
+
+
 @case_blueprint.route("/<cid>/report/attach_pdf", methods=['POST'])
 @login_required
-@admin_required
+@editor_required
 def case_report_attach_pdf(cid):
     """Save the generated PDF report as a file attached to the case"""
     case = CommonModel.get_case(cid)
     if not case:
         return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
+    if not (current_user.is_admin() or CommonModel.get_present_in_case(case.id, current_user)):
+        return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
 
     if 'file' not in request.files or not request.files['file'].filename:
         return {"message": "No PDF provided", "toast_class": "warning-subtle"}, 400
+
+    for uploaded_file in request.files.values():
+        if uploaded_file.filename:
+            is_valid, error_message, _ = validate_file_size(uploaded_file)
+            if not is_valid:
+                return {"message": error_message, "toast_class": "danger-subtle"}, 400
 
     created_files = CaseModel.add_file_core(case, request.files, current_user)
     if created_files:

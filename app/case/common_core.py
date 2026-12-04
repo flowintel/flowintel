@@ -668,11 +668,13 @@ def get_case_connectors_by_id(case_instance_id):
     """Return a case connector instance"""
     return Case_Connector_Instance.query.get(case_instance_id)
 
-def get_case_connectors_name(cid):
-    """Return a list of all name connectors present in a case"""
-    return [instance.name for instance in \
-            Connector_Instance.query.join(Case_Connector_Instance, Case_Connector_Instance.instance_id==Connector_Instance.id)\
-                .filter_by(case_id=cid).all()]
+def get_case_connectors_name(cid, current_user: User):
+    """Return the names of case connectors visible to the user."""
+    instance_ids = {connector.instance_id for connector in get_case_connectors(cid, current_user)}
+    if not instance_ids:
+        return []
+    return [name for (name,) in db.session.query(Connector_Instance.name)
+            .filter(Connector_Instance.id.in_(instance_ids))]
 
 def get_case_connectors_both(case_id, instance_id):
     """Return an instance of Case_Connector_Instance depending of a case id and an instance id"""
