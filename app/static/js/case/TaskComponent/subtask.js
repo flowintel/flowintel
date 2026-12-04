@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
@@ -9,7 +10,7 @@ export default {
 	},
 	setup(props) {
 		async function complete_subtask(task, subtask_id, completed) {
-			const res = await fetch('/case/' + task.case_id + '/task/' + task.id + "/complete_subtask/" + subtask_id)
+			const res = await postWithCsrf('/case/' + task.case_id + '/task/' + task.id + "/complete_subtask/" + subtask_id)
 
 			if (await res.status == 200) {
 				touchTaskAndCaseLastModif(task, props.cases_info)
@@ -92,7 +93,7 @@ export default {
 				message: 'Are you sure you want to delete this subtask? This cannot be undone.'
 			})
 			if (!ok) return
-			const res = await fetch('/case/' + task.case_id + '/task/' + task.id + "/delete_subtask/" + subtask_id)
+			const res = await postWithCsrf('/case/' + task.case_id + '/task/' + task.id + "/delete_subtask/" + subtask_id)
 
 			if (await res.status == 200) {
 				let loc_i
@@ -113,7 +114,7 @@ export default {
 			let cp = 0
 			up_down ? cp = -1 : cp = 1
 
-			const res = await fetch('/case/' + task.case_id + '/task/' + task.id + '/change_order_subtask/' + subtask.id + "?up_down=" + up_down)
+			const res = await postWithCsrf('/case/' + task.case_id + '/task/' + task.id + '/change_order_subtask/' + subtask.id + "?up_down=" + up_down)
 			await display_toast(res)
 			if (res.status == 200) {
 				touchTaskAndCaseLastModif(task, props.cases_info)

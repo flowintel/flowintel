@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast } from '../toaster.js'
 import MispSyncPanel from './MispSyncPanel.js'
 import { touchCaseLastModif } from '/static/js/case/helpers.js'
@@ -172,7 +173,7 @@ export default {
             const state = get_automation_state(instance_id)
             if (state.loaded && !force) return
             state.loading = true
-            const res = await fetch('/case/' + getCaseId() + '/connectors/' + instance_id + '/sync_automation')
+            const res = await postWithCsrf('/case/' + getCaseId() + '/connectors/' + instance_id + '/sync_automation/refresh')
             state.loading = false
             if (res.status === 200) {
                 const data = await res.json()

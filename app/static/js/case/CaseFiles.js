@@ -1,6 +1,8 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchCaseLastModif } from '/static/js/case/helpers.js'
+import { isNoteRasterFile } from '/static/js/case/note-image-actions.js'
 
 export default {
 	delimiters: ['[[', ']]'],
@@ -46,7 +48,7 @@ export default {
 				detail: file.name
 			})
 			if (!ok) return
-			const res = await fetch('/case/' + props.case_id + '/delete_case_file/' + file.id)
+			const res = await postWithCsrf('/case/' + props.case_id + '/delete_case_file/' + file.id)
 			if (await res.status == 200) {
 				touchCaseLastModif(props.cases_info)
 				emit('files_change')
@@ -72,10 +74,29 @@ export default {
 			await display_toast(res)
 		}
 
+		async function import_image(file) {
+			file.importing = true
+			try {
+				const response = await postWithCsrf(`/case/${props.case_id}/note_images/from_file/${file.id}`)
+				if (response.ok) {
+					const result = await response.clone().json()
+					file.in_note = true
+					touchCaseLastModif(props.cases_info)
+					emit('files_change')
+					emit('note_change', result.notes)
+				}
+				await display_toast(response)
+			} finally {
+				file.importing = false
+			}
+		}
+
 		return {
 			add_file,
 			delete_file,
-			convert_to_note
+			convert_to_note,
+			import_image,
+			isNoteRasterFile
 		}
 	},
 	template: `
@@ -109,7 +130,9 @@ export default {
                             <td><template v-if="file.file_size !== 'Unknown'">[[ (file.file_size / 1024).toFixed(2) ]] KB</template><template v-else>Unknown</template></td>
                             <td>[[ file.file_type ]]</td>
                             <td v-if="!cases_info.permission.read_only && cases_info.present_in_case || cases_info.permission.admin">
-                                <button v-if="file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json')"
+                                <button v-if="isNoteRasterFile(file) && file.in_note === false" type="button" class="btn btn-primary btn-sm me-1"
+                                        :disabled="file.importing" @click="import_image(file)">Import image into note</button>
+                                <button v-else-if="!isNoteRasterFile(file) && (file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json'))"
                                         class="btn btn-primary btn-sm me-1"
                                         @click="convert_to_note(file)"
                                         title="Attempt to convert TXT, CSV or JSON to a case note">

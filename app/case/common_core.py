@@ -1,7 +1,5 @@
 import os, re
-import shutil
 import datetime
-import subprocess
 from typing import List
 import uuid
 
@@ -21,34 +19,6 @@ from ..custom_tags import custom_tags_core as CustomModel
 UPLOAD_FOLDER = os.path.join(os.getcwd(), "uploads")
 TEMP_FOLDER = os.path.join(os.getcwd(), "temp")
 HISTORY_DIR = os.environ.get("HISTORY_DIR", "history")
-PANDOC_MARKDOWN_FORMAT = (
-    "markdown"
-    "-raw_tex"
-    "-raw_html"
-    "-raw_attribute"
-    "-tex_math_dollars"
-    "-tex_math_single_backslash"
-    "-tex_math_double_backslash"
-    "-latex_macros"
-)
-
-def _build_export_error(error_text: str):
-    """Build a user-friendly export error payload from pandoc/mermaid output."""
-    sanitized = "\n".join(line.strip() for line in (error_text or "").splitlines() if line.strip())
-    lower = sanitized.lower()
-
-    message = "Error during export process"
-    if any(token in lower for token in ["mermaid", "parse error", "syntax error", "lexical error"]):
-        message = "Mermaid diagram syntax error: please verify your Mermaid block and try again"
-
-    details = ""
-    if sanitized:
-        details = sanitized[:600]
-
-    payload = {"message": message, "toast_class": "danger-subtle"}
-    if details:
-        payload["details"] = details
-    return payload
 
 
 def _format_logs_as_markdown(case, log_entries, title="History"):
@@ -1010,12 +980,7 @@ def deadline_check(date, time):
     return deadline
 
 
-def delete_temp_folder():
-    """Delete temp folder"""
-    shutil.rmtree(TEMP_FOLDER)
-
-
-def export_notes(case_task: bool, case_task_id: int, type_req: str, note_id: int = None, allow_mermaid: bool = True):
+def export_notes(case_task: bool, case_task_id: int, type_req: str, note_id: int = None):
     """Export notes into a format like pdf or docx"""
     from ..utils.note_variables import resolve_variables
     if not case_task:
@@ -1028,77 +993,19 @@ def export_notes(case_task: bool, case_task_id: int, type_req: str, note_id: int
         note = case.notes
         note = resolve_variables(note, case_id=case_task_id)
 
-    return export_notes_core(case_task_id, type_req, note, allow_mermaid=allow_mermaid)
+    return export_notes_core(case_task_id, type_req, note)
 
-def export_notes_core(case_task_id: int, type_req: str, note: str, download_filename: str = None, allow_mermaid: bool = True):
-    from flask import current_app
+def export_notes_core(case_task_id: int, type_req: str, note: str, download_filename: str = None):
+    from .note_export import export_document
+
     if type_req not in ("pdf", "docx"):
-        return {"message": "Invalid export format", "toast_class": "warning-subtle"}, 400
-
-    if not os.path.isdir(TEMP_FOLDER):
-        os.mkdir(TEMP_FOLDER)
-
-    if not download_filename:
-        download_filename = f"export_note_{case_task_id}.{type_req}"
-    else:
-        if not download_filename.endswith(f".{type_req}"):
-            download_filename = f"{download_filename}.{type_req}"
-    export_id = uuid.uuid4().hex
-    temp_md = os.path.join(TEMP_FOLDER, f"{export_id}.md")
-    temp_export = os.path.join(TEMP_FOLDER, f"{export_id}.{type_req}")
-
-    with open(temp_md, "w", encoding="utf-8") as write_file:
-        write_file.write(note or "")
-
-    mermaid_enabled = current_app.config.get("ENABLE_MERMAID_EXPORT", True)
-    use_mermaid_filter = allow_mermaid and mermaid_enabled
-
-    command = None
-    if type_req == "pdf":
-        command = ["pandoc", "-f", PANDOC_MARKDOWN_FORMAT, temp_md, "--pdf-engine=xelatex", \
-                   "--pdf-engine-opt=-no-shell-escape", \
-                   "-V", "colorlinks=true", \
-                   "-V", "linkcolor=blue", \
-                   "-V", "urlcolor=red", \
-                   "-V", "tocolor=gray",\
-                   "--number-sections", "--toc", \
-                   "--template", "eisvogel",\
-                   "-o", temp_export]
-        if use_mermaid_filter:
-            command.append("--filter=pandoc-mermaid")
-    elif type_req == "docx":
-        command = ["pandoc", "-f", PANDOC_MARKDOWN_FORMAT, temp_md, "-o", temp_export]
-        if use_mermaid_filter:
-            command.append("--filter=mermaid-filter")
-    process_env = os.environ.copy()
-    if type_req == "pdf":
-        process_env["openin_any"] = "p"
-        process_env["openout_any"] = "p"
-    process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=process_env)
-
-    try:
-        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
-    except Exception as e:
-        return {"message": "Error during export process", "toast_class": "danger-subtle", "details": str(e)}
-    
-    try:
-        shutil.rmtree(os.path.join(os.getcwd(), "mermaid-images"))
-    except OSError:
-        pass
-
-    try:
-        os.remove(temp_md)
-    except OSError:
-        pass
-
-    if process.returncode != 0 or not os.path.isfile(temp_export):
-        try:
-            os.remove(temp_export)
-        except OSError:
-            pass
-        return {"message": "Error during export process", "toast_class": "danger-subtle"}
-    
-    return send_file(temp_export, as_attachment=True, download_name=download_filename)
+        return {"message": "Invalid export format", "toast_class": "warning-subtle"}
+    if note is not None and not isinstance(note, str):
+        return {"message": "Invalid note content", "toast_class": "warning-subtle"}
+    download_filename = download_filename or f"export_note_{case_task_id}"
+    if not download_filename.endswith(f".{type_req}"):
+        download_filename += f".{type_req}"
+    return export_document(note, type_req, download_filename)
 
 
 def check_cluster_uuid_db(cluster):

@@ -209,7 +209,7 @@ def delete_misp_object_reference(cid, reference_id):
     return result, status
 
 
-@case_blueprint.route("/<cid>/delete_object/<oid>", methods=['GET'])
+@case_blueprint.route("/<cid>/delete_object/<oid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_object(cid, oid):
@@ -271,7 +271,7 @@ def edit_attr(cid, oid, aid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/misp_object/<oid>/delete_attribute/<aid>", methods=['GET'])
+@case_blueprint.route("/<cid>/misp_object/<oid>/delete_attribute/<aid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_attribute(cid, oid, aid):
@@ -448,7 +448,7 @@ def edit_misp_attribute(cid, aid):
     return result, status
 
 
-@case_blueprint.route("/<int:cid>/misp_attribute/<int:aid>/delete_misp_attribute", methods=['GET'])
+@case_blueprint.route("/<int:cid>/misp_attribute/<int:aid>/delete_misp_attribute", methods=['POST'])
 @login_required
 @editor_required
 @misp_editor_required
@@ -546,7 +546,7 @@ def edit_timeline_event(cid, eid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<int:cid>/delete_timeline_event/<int:eid>", methods=['GET'])
+@case_blueprint.route("/<int:cid>/delete_timeline_event/<int:eid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_timeline_event(cid, eid):
@@ -708,7 +708,7 @@ def edit_timeline_event_link(cid, lid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<int:cid>/delete_timeline_event_link/<int:lid>", methods=['GET'])
+@case_blueprint.route("/<int:cid>/delete_timeline_event_link/<int:lid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_timeline_event_link(cid, lid):
@@ -784,7 +784,7 @@ def add_connector(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/connectors/<ciid>/remove_connector", methods=['GET'])
+@case_blueprint.route("/<cid>/connectors/<ciid>/remove_connector", methods=['POST'])
 @login_required
 @misp_editor_required
 def remove_connector(cid, ciid):
@@ -901,16 +901,18 @@ def _get_case_connector_for_automation(cid, ciid, require_write=False):
 
 
 @case_blueprint.route("/<int:cid>/connectors/<int:ciid>/sync_automation", methods=['GET'])
+@case_blueprint.route("/<int:cid>/connectors/<int:ciid>/sync_automation/refresh", methods=['POST'])
 @login_required
 @misp_editor_required
 def get_sync_automation(cid, ciid):
-    """Return MISP sync schedules and pending conflicts for a case connector."""
+    """Return sync automation status and refresh pending conflicts on POST."""
     case, case_instance, error = _get_case_connector_for_automation(cid, ciid)
     if error:
         return error
 
     if (
-        ConnectorModel.has_enabled_misp_sync_automation(case.id, case_instance.id)
+        request.method == 'POST'
+        and ConnectorModel.has_enabled_misp_sync_automation(case.id, case_instance.id)
         and CommonModel.can_use_case_connector(CommonModel.get_instance(case_instance.instance_id), current_user, cid)
     ):
         try:

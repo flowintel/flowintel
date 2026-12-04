@@ -16,7 +16,7 @@
  */
 
 let _marked_p = null
-function loadMarked() {
+export function loadMarked() {
     if (window.marked) return Promise.resolve(window.marked)
     if (_marked_p) return _marked_p
     _marked_p = new Promise((res, rej) => {
@@ -78,21 +78,10 @@ function mermaidEnabled() {
 
 function sanitizeHtml(html) {
     if (window.DOMPurify) return window.DOMPurify.sanitize(html)
-    // DOMPurify failed to load — fall back to a minimal strip as last resort
-    const tmp = document.createElement('div')
-    tmp.innerHTML = html
-    tmp.querySelectorAll('script, iframe, object, embed, form').forEach(el => el.remove())
-    tmp.querySelectorAll('*').forEach(el => {
-        for (const attr of [...el.attributes]) {
-            const n = attr.name.toLowerCase()
-            const v = attr.value
-            if (n.startsWith('on') ||
-                ((n === 'href' || n === 'src' || n === 'action') && /^javascript:/i.test(v.trim()))) {
-                el.removeAttribute(attr.name)
-            }
-        }
-    })
-    return tmp.innerHTML
+    // Keep untrusted markup inert if DOMPurify is unavailable.
+    const text = document.createElement('div')
+    text.textContent = html
+    return text.innerHTML
 }
 
 // marked renders a ```mermaid fence as <pre><code class="language-mermaid"> (HTML
@@ -141,7 +130,7 @@ function styleVariablesInTextNodes(html) {
 // runMermaid() to turn into SVG once the HTML is mounted in the DOM.
 export async function renderMarkdown(text, { breaks = true, styleVariables = true } = {}) {
     if (!window.marked) await loadMarked()
-    if (!window.DOMPurify) await loadPurify()
+    if (!window.DOMPurify) await loadPurify().catch(() => {})
     if (styleVariables && !window.FlowintelNoteVariables) await loadNoteVariables().catch(() => {})
     try {
         let html = mermaidify(window.marked.parse(text ?? '', { breaks }))

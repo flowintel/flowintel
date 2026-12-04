@@ -261,7 +261,7 @@ def get_modules():
     _, res = get_modules_list()
     return {"modules": res}, 200
 
-@tools_blueprint.route("/reload_module")
+@tools_blueprint.route("/reload_module", methods=['POST'])
 @login_required
 def reload():
     # Clear the cached modules so subsequent calls reload them from disk

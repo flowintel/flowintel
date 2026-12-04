@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import Pagination from '../components/pagination.js'
 import {display_toast, create_message} from '../toaster.js'
 import MispObjectLink from './MispObjectLink.js'
@@ -815,7 +816,7 @@ export default {
                 message: 'Are you sure you want to delete this MISP object? This cannot be undone.'
             })
             if (!ok) return
-            const res = await fetch("/case/"+props.case_id+"/delete_object/"+object_id)
+            const res = await postWithCsrf("/case/"+props.case_id+"/delete_object/"+object_id)
             if(await res.status==200 ){
                 let loc
                 for(let i in case_misp_objects.value){
@@ -887,7 +888,7 @@ export default {
             })
             if (!ok) return
 
-            const res = await fetch("/case/"+props.case_id+"/misp_object/"+misp_object_id+"/delete_attribute/"+attribute_id)
+            const res = await postWithCsrf("/case/"+props.case_id+"/misp_object/"+misp_object_id+"/delete_attribute/"+attribute_id)
             if(await res.status==200 ){
                 case_misp_objects.value[loc[0]].attributes.splice(loc[1], 1)
             }

@@ -84,7 +84,10 @@
                     </li>
                     {% if current_user.is_authenticated %}
                         <li>
-                            <a class="dropdown-item" href="/account/logout" id="logout_id">Logout</a>
+                            <form method="post" action="{{ url_for('account.logout') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="dropdown-item" id="logout_id">Logout</button>
+                            </form>
                         </li>
                     {% endif %}
                 </ul>
@@ -95,6 +98,7 @@
 </nav>
 
 <script type="module">
+    import { postWithCsrf } from '/static/js/csrf.js'
     const { createApp, ref, onMounted } = Vue
     import {display_toast, message_list} from '/static/js/toaster.js'
     import user_chip from '/static/js/components/user-chip.js'
@@ -110,7 +114,7 @@
 
             async function fetchNotif() {
                 notif_list.value = null
-                const res = await fetch('/notification/get_user_notifications_len')
+                const res = await postWithCsrf('/notification/get_user_notifications_len')
                 let loc = await res.json()
                 notif_list.value = loc["notif"]
             }

@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '../toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchCaseLastModif } from '/static/js/case/helpers.js'
@@ -89,7 +90,7 @@ export default {
                 message: 'Are you sure you want to remove this connector? This cannot be undone.'
             })
             if (!ok) return
-            const res = await fetch("/case/" + props.object_id + "/connectors/" + element_instance_id + "/remove_connector")
+            const res = await postWithCsrf("/case/" + props.object_id + "/connectors/" + element_instance_id + "/remove_connector")
             if (res.status == 200) {
                 const list = props.case_task_connectors_list
                 const loc = list.findIndex(l => l.case_task_instance_id == element_instance_id)

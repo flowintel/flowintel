@@ -13,6 +13,7 @@ from flask_login import  UserMixin, AnonymousUserMixin
 # To enhance portability, we use the LONGTEXT variant on mariaDB whenever a TEXT is declared in Postgres
 # when the text might be longer than 64kB
 from sqlalchemy.dialects.mysql import LONGTEXT
+from sqlalchemy.ext.hybrid import hybrid_property
 
 from app.extensions import db, login_manager
 from app.utils.themes import THEMES
@@ -655,6 +656,21 @@ class File(db.Model):
     upload_date = db.Column(db.DateTime, nullable=True)
     file_size = db.Column(db.Integer, nullable=True)
     file_type = db.Column(db.String(100), nullable=True)
+    is_note_image = db.Column(db.Boolean, nullable=False, server_default=db.false())
+    note_draft_token_digest = db.Column(db.String(64), nullable=True)
+    note_draft_expires_at = db.Column(db.DateTime, nullable=True, index=True)
+    note_image_previous_owner = db.Column(db.JSON(none_as_null=True), nullable=True)
+    note_image_listed = db.Column(db.Boolean, nullable=False, server_default=db.false())
+    note_image_source = db.Column(db.String(68), nullable=True)
+
+    @hybrid_property
+    def is_listed(self):
+        return not self.is_note_image or self.note_image_listed
+
+    @is_listed.expression
+    def is_listed(cls):
+        return db.or_(cls.is_note_image.is_(False), cls.note_image_listed.is_(True))
+
     def to_json(self):
         return {
             "id": self.id, 

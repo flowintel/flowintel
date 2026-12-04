@@ -82,7 +82,7 @@ def get_module_counts(cid):
     return {"message": "Case Not Found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/call_module_case", methods=['GET', 'POST'])
+@case_blueprint.route("/<cid>/call_module_case", methods=['POST'])
 @login_required
 @editor_required
 @misp_editor_required

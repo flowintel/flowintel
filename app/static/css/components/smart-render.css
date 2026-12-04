@@ -574,6 +574,8 @@ html[data-json-theme="solarized"] body {
 
 .cv-md-body p  { margin: .6em 0; }
 
+.cv-md-body img { max-width: 100%; height: auto; }
+
 .cv-md-body a {
     color: var(--brand);
     text-decoration: underline;

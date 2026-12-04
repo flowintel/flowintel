@@ -1,6 +1,9 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
+import { isNoteRasterFile } from '/static/js/case/note-image-actions.js'
+const { onMounted } = Vue
 
 export default {
 	delimiters: ['[[', ']]'],
@@ -9,6 +12,16 @@ export default {
 		task: Object
 	},
 	setup(props) {
+		async function refresh_files(task) {
+			const response = await fetch('/case/' + task.case_id + '/get_files/' + task.id)
+			if (response.ok) task.files = (await response.json()).files
+			else await display_toast(response)
+		}
+
+		onMounted(() => {
+			if (!props.cases_info.permission.read_only) return refresh_files(props.task)
+		})
+
 		async function add_file(task) {
 			// Add file to the task
 			let files = document.getElementById('formFileMultiple' + task.id).files
@@ -30,19 +43,8 @@ export default {
 			if (await res.status == 200) {
 				document.getElementById('formFileMultiple' + task.id).value = ''
 				
-				// Get the new list of files of the task
-				const res_files = await fetch('/case/' + task.case_id + '/get_files/' + task.id)
-
-				if (await res_files.status == 200) {
-					touchTaskAndCaseLastModif(task, props.cases_info)
-					let loc = await res_files.json()
-					task.files = []
-					for (let file in loc['files']) {
-						task.files.push(loc['files'][file])
-					}
-				} else {
-					await display_toast(res_files)
-				}
+				touchTaskAndCaseLastModif(task, props.cases_info)
+				await refresh_files(task)
 			}
 
 			await display_toast(res)
@@ -56,7 +58,7 @@ export default {
 				detail: file.name
 			})
 			if (!ok) return
-			const res = await fetch('/case/task/' + task.id + '/delete_file/' + file.id)
+			const res = await postWithCsrf('/case/task/' + task.id + '/delete_file/' + file.id)
 			if (await res.status == 200) {
 				touchTaskAndCaseLastModif(task, props.cases_info)
 
@@ -87,10 +89,29 @@ export default {
 			await create_message(loc.message, loc.toast_class)
 		}
 
+		async function import_image(file, task) {
+			file.importing = true
+			try {
+				const response = await postWithCsrf(`/case/${task.case_id}/task/${task.id}/note_images/from_file/${file.id}`)
+				if (response.ok) {
+					const result = await response.clone().json()
+					touchTaskAndCaseLastModif(task, props.cases_info)
+					task.notes.push(result.note)
+					file.in_note = true
+					task.nb_notes += 1
+				}
+				await display_toast(response)
+			} finally {
+				file.importing = false
+			}
+		}
+
 		return {
 			add_file,
 			delete_file,
-			convert_to_note
+			convert_to_note,
+			import_image,
+			isNoteRasterFile
 		}
 	},
 	template: `
@@ -127,7 +148,9 @@ export default {
 								<td><template v-if="file.file_size !== 'Unknown'">[[ (file.file_size / 1024).toFixed(2) ]] KB</template><template v-else>Unknown</template></td>
 								<td>[[ file.file_type ]]</td>
 								<td v-if="task.can_edit && cases_info.present_in_case || cases_info.permission.admin">
-									<button v-if="file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json')" 
+									<button v-if="isNoteRasterFile(file) && file.in_note === false" type="button" class="btn btn-primary btn-sm me-1"
+											:disabled="file.importing" @click="import_image(file, task)">Import image into note</button>
+									<button v-else-if="!isNoteRasterFile(file) && (file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.csv') || file.name.toLowerCase().endsWith('.json'))"
 											class="btn btn-primary btn-sm me-1" 
 											@click="convert_to_note(file, task)" 
 											title="Attempt to convert TXT, CSV or JSON to a task note">

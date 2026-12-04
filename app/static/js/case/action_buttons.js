@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import {display_toast} from '../toaster.js'
 import {canModifyPrivilegedCase, canForkPrivilegedCase} from './helpers.js'
 const { ref, computed } = Vue
@@ -32,7 +33,7 @@ export default {
         }
 
         async function complete_case(case_loc){
-            const res = await fetch('/case/' + case_loc.id + '/complete_case')
+            const res = await postWithCsrf('/case/' + case_loc.id + '/complete_case')
             if (await res.status == 200){
                 if(props.status_info.status.find(s => s.id === case_loc.status_id)?.name == 'Finished'){
                     for(let i in props.status_info.status){

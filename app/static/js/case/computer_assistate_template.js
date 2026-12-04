@@ -1,3 +1,5 @@
+import { postWithCsrf } from '/static/js/csrf.js'
+import { postNoteExport } from '/static/js/case/note-export.js'
 import {display_toast, create_message} from '../toaster.js'
 import smart_render from '/static/js/components/smart-render.js'
 const { ref, onMounted, onUnmounted } = Vue
@@ -48,7 +50,7 @@ export default {
 
 		async function get_status_computer_assistate_report(){
 			is_loading.value = true
-			const res = await fetch('/case/' + props.cases_info.case.id + '/status_computer_assistate_report')
+			const res = await postWithCsrf('/case/' + props.cases_info.case.id + '/status_computer_assistate_report')
 			if(await res.status == 200){
 				let loc = await res.json()
 				if (loc["report_status"] == "done"){
@@ -80,7 +82,7 @@ export default {
 			if(model_input.value) params.push('model=' + encodeURIComponent(model_input.value))
 			if(prompt_input.value) params.push('prompt=' + encodeURIComponent(prompt_input.value))
 			if(params.length) url += '?' + params.join('&')
-			const res = await fetch(url)
+			const res = await postWithCsrf(url)
 			
 			if(res.status == 200){
 				computer_assistate_report.value = "running"
@@ -114,7 +116,8 @@ export default {
 			let filename = `computer_assistate_report.${type}`
 
 			try {
-				const res = await fetch('/case/' + props.cases_info.case.id + '/export_computer_assistate_report?type=' + type)
+				const res = await postNoteExport('/case/' + props.cases_info.case.id + '/export_computer_assistate_report?type=' + type,
+					computer_assistate_report.value)
 				const contentType = (res.headers.get("content-type") || "").toLowerCase()
 				if (res.status != 200 || contentType.includes("application/json")) {
 					await display_toast({message: "There is an error during export", toast_class: "danger-subtle"}, true)

@@ -1612,7 +1612,7 @@ class GetCaseFiles(Resource):
                 return {"message": "Permission denied"}, 403
             
             try:
-                file_list = [file.to_json() for file in case.files]
+                file_list = [file.to_json() for file in case.files.filter(File.is_listed)]
             except Exception:
                 file_list = []
             return {"files": file_list}, 200
