@@ -10,6 +10,23 @@ let _msgEl = null
 let _confirmBtn = null
 let _detailEl = null
 
+export async function closeConfirmationModal(element) {
+    if (!element?.classList.contains('show')) return
+    const modal = bootstrap.Modal.getInstance(element)
+    if (!modal) return
+
+    await new Promise(resolve => {
+        const hide = () => modal.hide()
+        // Bootstrap ignores hide() until the opening transition ends.
+        element.addEventListener('shown.bs.modal', hide, { once: true })
+        element.addEventListener('hidden.bs.modal', () => {
+            element.removeEventListener('shown.bs.modal', hide)
+            resolve()
+        }, { once: true })
+        hide()
+    })
+}
+
 function _ensureModal() {
     if (_modal) return
     const wrapper = document.createElement('div')

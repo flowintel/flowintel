@@ -1,0 +1,44 @@
+/* Case templates: index (/templating/cases) and template view (/templating/case/<id>).
+   Builds on case_list.css (.cl-*) and case_tasks.css (.ct-*); only what is specific to templates. */
+
+/* ── index ── */
+.ctl-uuid { font-size: .72rem; color: var(--bs-secondary-color); background: none; padding: 0; }
+.ctl-version { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: .74rem; font-weight: 600;
+    color: var(--fi-accent, #1f3763); background: color-mix(in srgb, var(--fi-accent, #1f3763) 10%, var(--bs-body-bg)); white-space: nowrap; }
+.cl-table .cl-col-version { width: 1%; white-space: nowrap; }
+.cl-tile-head .ctl-version { margin-left: auto; }
+
+/* ── template view: header actions ── */
+.ctv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ctv-actions .btn { border-radius: 8px; }
+
+/* ── template view: main tabs panel ── */
+.ctv-tabs-wrap { position: relative; }
+.ctv-tabs-wrap > .fi-fold-btn { position: absolute; right: 0; top: 4px; }
+.ctv-panel { padding-top: 14px; }
+.ctv-empty-notes { padding: 6px 0; }
+
+/* ── template view: task template tiles (task_template.js) ── */
+.ctt-item .ct-head .ct-main { cursor: pointer; }
+.ctt-item .ct-url { font-size: .82rem; color: var(--bs-secondary-color); word-break: break-all; }
+.ctt-item .ct-url i { color: var(--fi-accent, #1f3763); margin-right: 6px; }
+.ctt-instances { display: flex; flex-wrap: wrap; gap: 6px; }
+.ctt-instance { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 4px; border: 1px solid var(--bs-border-color);
+    border-radius: 999px; font-size: .78rem; background: var(--bs-tertiary-bg); }
+.ctt-instance img { width: 20px; height: 20px; object-fit: contain; }
+.ctt-panel-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.ctt-time { display: inline-flex; align-items: center; gap: 8px; }
+.ctt-sub-row .ct-row-text { flex: 1; min-width: 0; white-space: pre-wrap; word-break: break-word; }
+.ctt-sub-row .ct-row-actions { display: inline-flex; gap: 4px; flex: none; }
+.ctt-note + .ctt-note { margin-top: 12px; }
+
+/* drag handle on the tile (only for template editors) */
+.ctt-item .task-drag-handle { cursor: grab; }
+.ntl-desc { white-space: pre-wrap; }
+
+/* skeletons fill the page while it loads (not just a few lines) */
+.lo-page { min-height: calc(100vh - 240px); max-height: calc(100vh - 240px); overflow: hidden; }
+.lo-page--section { min-height: 60vh; max-height: 60vh; }
+.cl-toolbar .cl-range { grid-column: 3; justify-self: end; white-space: nowrap; }
+.cl-toolbar .justify-self-end { grid-column: 3; justify-self: end; }
+.cl-toolbar .justify-self-end .cl-range { grid-column: auto; }

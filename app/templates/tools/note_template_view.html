@@ -7,7 +7,10 @@
 {% block head %}
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/loading_overlay.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
-<script src="{{ url_for('static',filename='js/vendor/codemirror.js') }}"></script>
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-editor.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
 <script src="{{ url_for('static',filename='js/note_variable_completions.js') }}"></script>
 
 {{ super() }}
@@ -19,72 +22,100 @@
   
   
 
-<div class="case-core-style" style="border-radius: 0;" v-if="note_template">
-    <div style="margin-bottom: 10px; display: flex; align-items: center;">
-        <template v-if="!editing_header">
-            <h4 class="mb-0"><span class="text-muted">{{note_template.id}}</span> - [[note_template.title]]</h4>
-            <span><i style="font-size: 12px; margin-left: 10px;">{{note_template.uuid}}</i></span>
-            <button class="btn btn-sm btn-primary ms-3" @click="edit_header()" title="Edit title and description">
-                <i class="fa-solid fa-pen-to-square"></i>
-            </button>
-        </template>
-        <template v-else>
-            <div class="flex-grow-1">
-                <input v-model="temp_title" class="form-control form-control-sm mb-2" placeholder="Title">
-            </div>
-            <button class="btn btn-sm btn-success ms-2" @click="save_header()" title="Save">
-                <i class="fa-solid fa-check"></i>
-            </button>
-            <button class="btn btn-sm btn-secondary ms-1" @click="cancel_header()" title="Cancel">
-                <i class="fa-solid fa-times"></i>
-            </button>
-        </template>
-    </div>
-    
-    <template v-if="!editing_header">
-        <hr v-if="note_template.description">
-        <pre v-if="note_template.description">[[note_template.description]]</pre>
-        <hr v-if="note_template.description">
-    </template>
-    <template v-else>
-        <hr>
-        <textarea v-model="temp_description" class="form-control form-control-sm" rows="3" placeholder="Description"></textarea>
-        <hr>
-    </template>
-</div>
-
-<hr class="fading-line mt-4 mb-4">
-
 <template v-if="note_template">
-    <div class="case-core-style">
-        <div>
-            version: [[note_template.version]]
-        </div>
-        <template v-if="!is_editing">
-            <button class="btn btn-primary" @click="edit()">Edit</button>
-            <div class="markdown-render-result">
-                <smart_render :code="note_editor_render" language="markdown" :simple="true"></smart_render>
-            </div>
-        </template>
-        <template v-else>
-            <button class="btn btn-primary" @click="save()">Save</button>
-
-            <div style="display: flex;">
-                <div class="note-editor" id="editor"></div>
-                <div class="markdown-render">
-                    <smart_render :code="note_editor_render" language="markdown" :simple="true"></smart_render>
+    <div class="case-header-card">
+        <div class="case-header-top">
+            <div class="case-title-row">
+                <template v-if="!editing_header">
+                    <h1 class="case-title">
+                        <span class="case-id">{{note_template.id}}</span>
+                        [[note_template.title]]
+                    </h1>
+                    <div class="case-badges">
+                        <span class="case-visibility-badge" title="Note template"><i class="fa-solid fa-note-sticky"></i></span>
+                        <span v-if="note_template.version" class="ctl-version" title="Version">v[[ note_template.version ]]</span>
+                    </div>
+                </template>
+                <div v-else class="flex-grow-1">
+                    <label class="fi-label" for="ntv-title">Title</label>
+                    <input id="ntv-title" v-model="temp_title" class="form-control" :class="{ 'is-invalid': !temp_title.trim() }" placeholder="e.g. Incident summary" @keydown.enter="save_header()">
+                    <div class="invalid-feedback">The title is required</div>
                 </div>
             </div>
+            <div class="case-header-actions ctv-actions">
+                <template v-if="!editing_header">
+                    <button class="btn btn-outline-primary btn-sm" @click="edit_header()" title="Edit title and description">
+                        <i class="fa-solid fa-pen-to-square me-1"></i> Edit header
+                    </button>
+                    <a class="btn btn-outline-primary btn-sm" href="/tools/edit_note_template_view/{{note_template.id}}" title="Edit everything on one page">
+                        <i class="fa-solid fa-file-pen me-1"></i> Full edit
+                    </a>
+                </template>
+                <template v-else>
+                    <button class="btn btn-outline-secondary btn-sm" @click="cancel_header()" title="Cancel">Cancel</button>
+                    <button class="btn btn-primary btn-sm" @click="save_header()" :disabled="!temp_title.trim() || !temp_description.trim()" title="Save">
+                        <i class="fa-solid fa-floppy-disk me-1"></i> Save
+                    </button>
+                </template>
+            </div>
+        </div>
 
-        </template>
+        <div class="case-meta-grid">
+            <div class="case-meta-item" v-if="note_template.last_modif" :title="'Modified: ' + note_template.last_modif">
+                <i class="fa-solid fa-clock-rotate-left fa-fw"></i>
+                <span class="meta-label">Modified</span>
+                <span class="meta-value">[[ dayjs.utc(note_template.last_modif).fromNow() ]]</span>
+            </div>
+            <div class="case-meta-item" :title="'{{note_template.uuid}}'">
+                <i class="fa-solid fa-fingerprint fa-fw"></i>
+                <span class="meta-label">UUID</span>
+                <span class="meta-value" style="font-family: monospace; font-size: 0.8em;">{{note_template.uuid}}</span>
+            </div>
+            <div class="case-meta-item">
+                <i class="fa-solid fa-code-branch fa-fw"></i>
+                <span class="meta-label">Version</span>
+                <span class="meta-value">v[[ note_template.version ]]</span>
+            </div>
+        </div>
+
+        <div v-if="!editing_header && note_template.description" class="case-description-section">
+            <div class="ntl-desc text-body-secondary">[[note_template.description]]</div>
+        </div>
+        <div v-else-if="editing_header" class="mt-3">
+            <label class="fi-label" for="ntv-desc">Description</label>
+            <textarea id="ntv-desc" v-model="temp_description" class="form-control" :class="{ 'is-invalid': !temp_description.trim() }" rows="3" placeholder="What this note template is for"></textarea>
+            <div class="invalid-feedback">The description is required</div>
+        </div>
+    </div>
+
+    <div class="case-core-style ct-section mt-4">
+        <div class="ct-section-head">
+            <div class="ct-section-title">
+                <h5 class="mb-0"><i class="fa-solid fa-file-lines me-2"></i>Content</h5>
+                <div class="ct-create ct-create--head">
+                    <button v-if="!is_editing" class="btn btn-primary btn-sm" @click="edit()"><i class="fa-solid fa-pen me-1"></i> Edit</button>
+                    <button v-else class="btn btn-primary btn-sm" @click="save()"><i class="fa-solid fa-floppy-disk me-1"></i> Save</button>
+                </div>
+            </div>
+        </div>
+        <div class="ct-note mt-3" :class="{ 'is-editing': is_editing }">
+            <div class="ct-note-body">
+                <div v-if="!is_editing" class="markdown-render-result">
+                    <smart_render :code="note_editor_render" language="markdown" :simple="true"></smart_render>
+                </div>
+                <smart_editor v-else v-model="note_editor_render" mode="markdown" placeholder="Write the note template content…" :show-line-numbers="true"></smart_editor>
+            </div>
+        </div>
     </div>
 </template>
 <loading_overlay v-else :loading="true" :empty="true" label="Loading note template…">
     <template #skeleton>
-        <div class="case-core-style">
-            <span class="lo-sk lo-sk-sm" style="width:12%"></span>
-            <span class="lo-sk lo-sk-pill mt-2" style="width:60px; height:30px"></span>
-            <div class="mt-3"><span v-for="w in ['90%','85%','70%','88%','50%','76%']" class="lo-sk" :style="{ width: w }"></span></div>
+        <div class="case-header-card">
+            <span class="lo-sk" style="width:40%; height:22px"></span>
+            <div class="d-flex gap-3 mt-3"><span v-for="i in 3" :key="i" class="lo-sk lo-sk-sm" style="width:120px"></span></div>
+        </div>
+        <div class="case-core-style mt-4">
+            <div class="mt-3 lo-page lo-page--section"><span v-for="w in ['90%','85%','70%','88%','50%','76%','92%','64%','81%','58%','87%','72%','90%','66%','79%','54%','85%','70%']" class="lo-sk" :style="{ width: w }"></span></div>
         </div>
     </template>
 </loading_overlay>
@@ -96,39 +127,22 @@
         import {display_toast, message_list} from '/static/js/toaster.js'
         import loading_overlay from '/static/js/components/loading_overlay.js'
         import smart_render from '/static/js/components/smart-render.js'
-        const { EditorView, basicSetup, languages } = window.CodeMirrorBundle;
+        import smart_editor from '/static/js/components/smart-editor.js'
         
         createApp({
             delimiters: ['[[', ']]'],
             components: { loading_overlay,
-                smart_render
+                smart_render, smart_editor
             },
             setup() {
                 const note_template = ref(null)
 
-                let editor
                 const note_editor_render = ref("")
 
                 const is_editing = ref(false)
                 const editing_header = ref(false)
                 const temp_title = ref('')
                 const temp_description = ref('')
-
-                async function prepare_editor(default_content){
-                    await nextTick()
-                    const targetElement = document.getElementById('editor')
-                    if(targetElement && targetElement.innerHTML === ""){
-                            editor = new EditorView({
-                                doc: default_content,
-                                extensions: [basicSetup, languages.markdown(), ...(window.FlowintelVarComplete ? [FlowintelVarComplete.extension()] : []), EditorView.updateListener.of((v) => {
-                                    if (v.docChanged) {
-                                        note_editor_render.value = editor.state.doc.toString()
-                                    }
-                                })],
-                                parent: targetElement
-                            })
-                    }
-                }
 
                 async function fetchNoteTemplate() {
                     note_template.value = null
@@ -138,7 +152,6 @@
                     note_editor_render.value = note_template.value.content
                     if(!note_editor_render.value){
                         is_editing.value = true
-                        prepare_editor("\n\n")
                     }
                 }
 
@@ -159,7 +172,6 @@
 
                 async function edit() {
                     is_editing.value = true
-                    prepare_editor(note_editor_render.value)
                 }
                 
                 function edit_header() {
