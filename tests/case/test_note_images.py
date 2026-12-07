@@ -16,7 +16,7 @@ from flask_wtf.csrf import generate_csrf
 from PIL import Image
 
 from app.case import files_core, note_image_core, note_images
-from app.db_class.db import Case, Case_Org, Case_Timeline_Event, File, Note, Status, Task, User, db
+from app.db_class.db import Case, Case_Timeline_Event, File, Note, Status, Task, User, db
 
 
 def login(client, app, key):
@@ -49,6 +49,13 @@ def image_bytes(image_format='PNG'):
 
 def upload(client, url, data, filename='Screenshot.png', headers=None):
     return client.post(url, data={'image': (BytesIO(data), filename, 'image/png')}, headers=headers)
+
+
+def set_case_privacy(client, case_id, private):
+    # Use the request session so the shared test fixture sees the updated case on its next request.
+    response = client.post(f'/api/case/{case_id}/edit', headers={'X-API-KEY': 'editor_api_key'},
+                           json={'is_private': private})
+    assert response.status_code == 200, response.json
 
 
 def test_case_file_manager_tree_and_zip_exclude_unlisted_task_images(client, note_targets, tmp_path, monkeypatch):
@@ -296,9 +303,7 @@ def test_export_does_not_embed_a_note_image_the_viewer_cannot_access(client, app
     public = client.post('/api/case/create', headers=headers, json={'title': 'Public export'})
     assert public.status_code == 201
     public_id = public.json['case_id']
-    with app.app_context():
-        db.session.get(Case, cid).is_private = True
-        db.session.commit()
+    set_case_privacy(client, cid, True)
     assert client.post(f'/case/{public_id}/modif_note_case', json={
         'notes': f"![Private evidence]({image['url']})",
     }).status_code == 200
@@ -397,7 +402,7 @@ def test_image_access_follows_public_and_private_note_visibility(client, app, no
     assert client.application.test_client().get(url).status_code in (302, 401)
     reader_client = app.test_client()
     login(reader_client, app, 'read')
-    assert client.get(url).status_code == 200
+    assert client.get(url, buffered=True).status_code == 200
     assert reader_client.get(url).status_code == 403
     assert upload(reader_client, upload_url, image_bytes()).status_code == 403
 
@@ -408,18 +413,17 @@ def test_image_access_follows_public_and_private_note_visibility(client, app, no
         save_url = f'/case/{cid}/modif_note/{tid}?note_id=-1'
     saved = client.post(save_url, json={'notes': markdown})
     assert saved.status_code == 200
-    assert reader_client.get(url).status_code == 200
+    assert reader_client.get(url, buffered=True).status_code == 200
     if target == 'task':
         save_url = f"/case/{cid}/modif_note/{tid}?note_id={saved.json['note']['id']}"
+    set_case_privacy(client, cid, True)
+    assert reader_client.get(url, buffered=True).status_code == 403
     with app.app_context():
-        db.session.get(Case, cid).is_private = True
-        db.session.commit()
-    assert reader_client.get(url).status_code == 403
-    with app.app_context():
-        reader = User.query.filter_by(api_key='read_api_key').one()
-        db.session.add(Case_Org(case_id=cid, org_id=reader.org_id))
-        db.session.commit()
-    assert reader_client.get(url).status_code == 200
+        reader_org_id = User.query.filter_by(api_key='read_api_key').one().org_id
+    membership = client.post(f'/api/case/{cid}/add_org', headers={'X-API-KEY': 'editor_api_key'},
+                             json={'oid': reader_org_id})
+    assert membership.status_code == 200, membership.json
+    assert reader_client.get(url, buffered=True).status_code == 200
     assert client.post(save_url, json={'notes': 'Image removed'}).status_code == 200
     assert reader_client.get(url).status_code == 404
 
@@ -675,9 +679,7 @@ def test_deleting_case_preserves_shared_links_and_original_visibility(client, ap
     assert client.post(f'/case/{survivor_id}/modif_note_case', json={
         'notes': f"[Case file]({case_alias})\n![Task evidence]({task_image['url']})\n[Task file]({task_alias})",
     }).status_code == 200
-    with app.app_context():
-        db.session.get(Case, cid).is_private = private
-        db.session.commit()
+    set_case_privacy(client, cid, private)
     reader = app.test_client()
     login(reader, app, 'read')
     expected_status = 403 if private else 200
