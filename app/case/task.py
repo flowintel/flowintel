@@ -15,7 +15,7 @@ from app.extensions import db
 from app.db_class.db import Case, User, Note
 
 from ..decorators import editor_required, misp_editor_required
-from ..utils.utils import form_to_dict, validate_file_size, query_post_query
+from ..utils.utils import form_to_dict, query_post_query
 from ..utils.formHelper import prepare_tags
 from ..utils.logger import flowintel_log
 from ..utils.file_converter import convert_file_to_note_content
@@ -652,67 +652,6 @@ def convert_file_to_note(tid, fid):
     
     flowintel_log("audit", 200, "File converted to note", User=current_user.email, CaseId=task.case_id, TaskId=tid, FileId=fid, FileName=file_name, NoteId=note.id)
     return {"message": f"File '{file_name}' converted to note successfully", "toast_class": "success-subtle", "note": note.to_json()}, 200
-
-
-@task_blueprint.route("/<cid>/add_files/<tid>", methods=['POST'])
-@login_required
-@editor_required
-@task_case_bound_required
-def add_files(cid, tid):
-    """Add files to a task"""
-    if CommonModel.get_case(cid):
-        task = CommonModel.get_task(tid)
-        if task:
-            if CommonModel.get_present_in_case(task.case_id, current_user) or current_user.is_admin():
-                if TaskModel.is_task_restricted(task) and not TaskModel.can_edit_requested_task(current_user):
-                    flowintel_log("audit", 403, "Add files to task denied: Task in restricted status", User=current_user.email, CaseId=cid, TaskId=tid)
-                    return {"message": "Task in restricted status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
-                
-                if len(request.files) > 0:
-                    # Validate file sizes before processing
-                    for file_key in request.files:
-                        file = request.files[file_key]
-                        is_valid, error_msg, file_size = validate_file_size(file)
-                        if not is_valid:
-                            flowintel_log("audit", 400, f"File upload rejected: {error_msg}", User=current_user.email, CaseId=cid, TaskId=tid, FileName=file.filename, FileSize=f"{file_size}MB")
-                            return {"message": error_msg, "toast_class": "danger-subtle"}, 400
-                    
-                    created_files = TaskModel.add_file_core(task=task, files_list=request.files, current_user=current_user)
-                    if created_files:
-                        file_details = [f"{f.name} ({f.file_size} bytes, {f.file_type})" for f in created_files]
-                        flowintel_log("audit", 200, "Files added to task", User=current_user.email, CaseId=cid, TaskId=tid, FilesCount=len(created_files), Files="; ".join(file_details))
-                        return {"message":"Files added", "toast_class": "success-subtle"}, 200
-                    return {"message":"Something goes wrong adding files", "toast_class": "danger-subtle"}, 400
-                return {"message":"No Files given", "toast_class": "warning-subtle"}, 400
-            flowintel_log("audit", 403, "Add files to task: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid)
-            return {"message": "Action not allowed", "toast_class": "warning-subtle"}, 403
-        return {"message":"Task not found", "toast_class": "danger-subtle"}, 404
-    return {"message":"Case not found", "toast_class": "danger-subtle"}, 404
-
-
-@task_blueprint.route("/<cid>/get_files/<tid>", methods=['GET'])
-@login_required
-@editor_required
-@task_case_bound_required
-def get_files(cid, tid):
-    """Get files of a task"""
-    case = CommonModel.get_case(cid)
-    if case:
-        if not check_user_private_case(case):
-            flowintel_log("audit", 403, "Get files of a task: Private case: Permission denied", User=current_user.email, CaseId=cid, TaskId=tid)            
-            return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
-        
-        task = CommonModel.get_task(tid)
-        if task:
-            can_import = (current_user.is_admin() or CommonModel.get_present_in_case(case.id, current_user)) and (
-                not TaskModel.is_task_restricted(task) or TaskModel.can_edit_requested_task(current_user)
-            )
-            notes = note_image_core.target_note_texts(case, task) if can_import else []
-            file_list = note_image_core.listed_files_json(task.files, notes)
-            flowintel_log("audit", 200, "Get files of a task", User=current_user.email, CaseId=cid, TaskId=tid)
-            return {"files": file_list}, 200
-        return {"message":"Task not found", "toast_class": "danger-subtle"}, 404
-    return {"message":"Case not found", "toast_class": "danger-subtle"}, 404
 
 
 @task_blueprint.route("/<cid>/sort_tasks", methods=['GET'])

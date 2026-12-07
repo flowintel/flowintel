@@ -15,7 +15,7 @@ from flask.sessions import SecureCookieSessionInterface
 from flask_wtf.csrf import generate_csrf
 from PIL import Image
 
-from app.case import note_image_core, note_images
+from app.case import files_core, note_image_core, note_images
 from app.db_class.db import Case, Case_Org, Case_Timeline_Event, File, Note, Status, Task, User, db
 
 
@@ -51,6 +51,34 @@ def upload(client, url, data, filename='Screenshot.png', headers=None):
     return client.post(url, data={'image': (BytesIO(data), filename, 'image/png')}, headers=headers)
 
 
+def test_case_file_manager_tree_and_zip_exclude_unlisted_task_images(client, note_targets, tmp_path, monkeypatch):
+    cid, tid = note_targets
+    monkeypatch.setattr(files_core, 'FILE_FOLDER', tmp_path)
+    files_url = f'/case/{cid}/files'
+    images_url = f'/case/{cid}/task/{tid}/note_images'
+    image = upload(client, images_url, image_bytes()).json
+    file_id = image['file']['id']
+    folder = client.post(f'{files_url}/folder', json={'task_id': tid, 'name': 'Evidence'}).json['folder']
+    move = {'task_id': tid, 'file_ids': [file_id], 'target_id': folder['id']}
+    assert client.post(f'{files_url}/move', json=move).status_code == 404
+    assert client.get(f'{files_url}/tree').json['tasks'][0]['files'] == []
+    assert client.post(f'{files_url}/zip', json={}).status_code == 404
+
+    saved = client.post(f'/case/{cid}/modif_note/{tid}?note_id=-1', json={
+        'notes': f"![Screenshot]({image['url']})",
+        'draft_image_tokens': [image['draft_token']],
+    })
+    assert saved.status_code == 200
+    assert client.post(f"{images_url}/list/{image['file']['uuid']}").status_code == 200
+    assert client.post(f'{files_url}/move', json=move).status_code == 200
+    listed = client.get(f'{files_url}/tree').json['tasks'][0]['files']
+    assert [(file['id'], file['folder_id']) for file in listed] == [(file_id, folder['id'])]
+    response = client.post(f'{files_url}/zip', json={})
+    assert response.status_code == 200
+    with ZipFile(BytesIO(response.data)) as archive:
+        assert archive.namelist() == ['Tasks/01_Image_task/Evidence/Screenshot.png']
+
+
 @pytest.mark.parametrize('target', ['case', 'task'])
 def test_import_raster_attachment_into_note(client, app, note_targets, tmp_path, target):
     cid, tid = note_targets
@@ -79,7 +107,7 @@ def test_import_raster_attachment_into_note(client, app, note_targets, tmp_path,
     assert f'![Image]({url})' in markdown
     assert image['id'] != original_id
     assert original_path.read_bytes() == original
-    files_url = f'/case/{cid}/get_case_info' if target == 'case' else f'/case/{cid}/get_files/{tid}'
+    files_url = f'/case/{cid}/files/tree' if target == 'case' else f'/case/{cid}/files/tree?task_id={tid}'
     files = client.get(files_url).json['files']
     assert {file['id']: file['in_note'] for file in files} == {original_id: True, fake_id: False}
     assert client.get(f'{upload_url}/unlisted').json['image_ids'] == []
@@ -111,13 +139,13 @@ def test_note_image_only_appears_in_files_after_explicitly_listing_it(client, ap
     base = f'/case/{cid}'
     if target == 'case':
         images_url = f'{base}/note_images'
-        files_url = f'{base}/get_case_info'
+        files_url = f'{base}/files/tree'
         api_files_url = f'/api/case/{cid}/files'
         save_url = f'{base}/modif_note_case'
         other_url = f'{base}/task/{tid}/note_images'
     else:
         images_url = f'{base}/task/{tid}/note_images'
-        files_url = f'{base}/get_files/{tid}'
+        files_url = f'{base}/files/tree?task_id={tid}'
         api_files_url = f'/api/task/{tid}/files'
         save_url = f'{base}/modif_note/{tid}?note_id=-1'
         other_url = f'{base}/note_images'
@@ -189,7 +217,7 @@ def test_creating_file_from_note_image_requires_csrf_and_creates_regular_file(
         assert (file.case_id, file.task_id) == ((cid, None) if target == 'case' else (None, tid))
         assert file.file_type == 'image/png'
         assert Image.open(tmp_path / file.uuid).format == 'PNG'
-    files_url = f'/case/{cid}/get_case_info' if target == 'case' else f'/case/{cid}/get_files/{tid}'
+    files_url = f'/case/{cid}/files/tree' if target == 'case' else f'/case/{cid}/files/tree?task_id={tid}'
     files = client.get(files_url).json['files']
     assert [(file['id'], file['in_note']) for file in files] == [(file_id, True)]
 

@@ -53,8 +53,6 @@ export default {
 		let is_mounted = false		// Boolean use to know if the app is mount to initialize mermaid
 		const selected_tab = ref("main")
 
-		const module_loader = ref(false)
-		const task_instances_selected = ref([])
 		const task_module_selected = ref()
 		const expandedTasks = ref({});
 
@@ -113,17 +111,6 @@ export default {
 			await display_toast(res)
 		}
 
-
-		function present_user_in_task(task_user_list, user) {
-			// Check if user is already assign
-			let index = -1
-
-			for (let i = 0; i < task_user_list.length; i++) {
-				if (task_user_list[i].id == user.id)
-					index = i
-			}
-			return index
-		}
 
 		async function remove_assign_task(task, current_user) {
 			const ok = await confirmDelete({
@@ -396,14 +383,6 @@ export default {
 			} catch (e) {}
 		}
 
-		const can_use_connectors = computed(() => {
-			if (!props.cases_info) return false
-			const permission = props.cases_info.permission
-			if (permission && permission.admin) return true
-			if (permission && permission.misp_editor) return true
-			return false
-		})
-
 		const can_reorder = computed(() => {
 			if (!props.cases_info) return false
 			const permission = props.cases_info.permission
@@ -462,12 +441,9 @@ export default {
 			task_status,
 			task_due,
 			has_tags,
-			can_use_connectors,
 			can_reorder,
 			getTextColor,
 			mapIcon,
-			module_loader,
-			task_instances_selected,
 			task_module_selected,
 			selected_tab,
 			see_in_calendar,
@@ -480,7 +456,6 @@ export default {
 			getCompleteTaskTooltip,
 			formatNow,
 			endOf,
-			present_user_in_task,
 
 			select_tab_task,
 			truncateText,
