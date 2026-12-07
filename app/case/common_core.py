@@ -532,6 +532,20 @@ def get_connectors():
     """Return a list of all connectors"""
     return Connector.query.all()
 
+
+def get_linkable_connectors(user):
+    from ..connectors import connectors_core as ConnectorModel
+
+    connectors = {}
+    for connector in get_connectors():
+        instances = [
+            instance.to_json() for instance in connector.instances
+            if ConnectorModel.is_instance_visible_to_user(instance, user, admin_catalog_access=False)
+        ]
+        if instances:
+            connectors[connector.name] = instances
+    return connectors
+
 def get_connector(cid):
     """Return a connector"""
     return Connector.query.get(cid)
@@ -614,10 +628,14 @@ def get_case_connectors(cid, current_user: User):
         )
         .where(
             or_(
-                User_Connector_Instance.user_id == current_user.id,
-                Connector_Instance.sharing_scope == "global",
                 and_(
-                    Connector_Instance.sharing_scope == "org",
+                    Connector_Instance.effective_sharing_scope == "personal",
+                    User_Connector_Instance.user_id == current_user.id,
+                ),
+                Connector_Instance.effective_sharing_scope == "global",
+                and_(
+                    Connector_Instance.effective_sharing_scope == "org",
+                    Connector_Instance.shared_org_id.is_not(None),
                     Connector_Instance.shared_org_id == current_user.org_id
                 )
             ),
@@ -645,7 +663,7 @@ def get_case_connector_api_key(instance, current_user: User, case_id: int):
 
     if instance.global_api_key:
         scope = ConnectorModel.get_instance_sharing_scope(instance)
-        if current_user.is_admin():
+        if current_user.is_admin() and scope in {"org", "global"}:
             return instance.global_api_key
         if scope == "global":
             return instance.global_api_key

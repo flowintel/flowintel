@@ -1764,11 +1764,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             for instance in connector.instances:
                 if instance.read_only and res[module].get("type") != "receive_from":
                     continue
-                if (
-                    instance.sharing_scope == "global"
-                    or (instance.sharing_scope == "org" and current_user and instance.shared_org_id == current_user.org_id)
-                    or CommonModel.get_user_instance_both(user_id=user_id, instance_id=instance.id)
-                ):
+                if current_user and ConnectorModel.is_instance_visible_to_user(instance, current_user, admin_catalog_access=False):
                     loc_instance = instance.to_json()
                     identifier = CommonModel.get_case_connector_id(instance.id, case_id)
                     loc_instance["identifier"] = identifier.identifier if identifier else ""
@@ -1789,18 +1785,10 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             instance = None
             if "id" in connector:
                 instance = CommonModel.get_instance(connector["id"])
-            if not instance and "name" in connector:
+            elif "name" in connector:
                 instance = CommonModel.get_instance_by_name(connector["name"])
-            if not instance:
-                return False
-            if (
-                instance.sharing_scope == "org"
-                and instance.shared_org_id != current_user.org_id
-            ):
-                return False
-            if (
-                instance.sharing_scope == "personal"
-                and not CommonModel.get_user_instance_both(user_id=current_user.id, instance_id=instance.id)
+            if not instance or not ConnectorModel.is_instance_visible_to_user(
+                instance, current_user, admin_catalog_access=False
             ):
                 return False
             if (
@@ -2026,6 +2014,8 @@ class CaseCore(CommonAbstract, FilteringAbstract):
 
     def call_module_case(self, module, case_instance_id, loc_case, user, payload=None):
         """Run a module"""
+        if payload is not None and not isinstance(payload, dict):
+            return {"message": "Invalid MISP sync request"}
         case, case_instance, loc_instance, instance = self._build_case_sync_context(case_instance_id, loc_case, user)
         if not case:
             return instance
@@ -2061,25 +2051,32 @@ class CaseCore(CommonAbstract, FilteringAbstract):
                 loc_task["files"] = []
                 loc_task["subtasks"] = []
 
-        # Resolve @-variables inside notes before passing to module handlers
-        try:
-            case["notes"] = resolve_variables(case.get("notes", ""), case.get("id"), None, mark=False)
-        except Exception:
-            pass
-
-        for loc_task in case.get("tasks", []):
+        # Selective exports keep note variables literal because a reference can
+        # pull in deselected fields or content from other tasks and cases.
+        selective_case_export = module == "misp_event_partial" or (
+            module in {"misp_event", "misp_event_task"}
+            and payload
+            and {"selected_case_fields", "selected_tasks"} & payload.keys()
+        )
+        if not selective_case_export:
             try:
-                # resolve notes list if present (list of dicts from Note.download())
-                notes = loc_task.get("notes") or []
-                for n in notes:
-                    if n and isinstance(n, dict) and n.get("note"):
-                        try:
-                            n["note"] = resolve_variables(n.get("note", ""), case.get("id"), loc_task.get("id"), mark=False)
-                        except Exception:
-                            pass
-                loc_task["notes"] = notes
+                case["notes"] = resolve_variables(case.get("notes", ""), case.get("id"), None, mark=False)
             except Exception:
-                continue
+                pass
+
+            for loc_task in case.get("tasks", []):
+                try:
+                    # resolve notes list if present (list of dicts from Note.download())
+                    notes = loc_task.get("notes") or []
+                    for n in notes:
+                        if n and isinstance(n, dict) and n.get("note"):
+                            try:
+                                n["note"] = resolve_variables(n.get("note", ""), case.get("id"), loc_task.get("id"), mark=False)
+                            except Exception:
+                                pass
+                    loc_task["notes"] = notes
+                except Exception:
+                    continue
 
         #######
         # RUN #
@@ -2087,7 +2084,10 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         try:
             result = modules[module].handler(instance, case, user, case_model=self, db_session=db, payload=payload)
         except TypeError:
-            # fallback for handlers that don't accept a payload parameter
+            if module in {"misp_event", "misp_event_partial", "misp_event_task", "misp_object_event"}:
+                # Never retry a MISP export with its selection and distribution removed.
+                current_app.logger.exception("MISP export module %s failed", module)
+                return {"message": "MISP export failed"}
             result = modules[module].handler(instance, case, user, case_model=self, db_session=db)
 
         # Module returns None for success, or a dict.

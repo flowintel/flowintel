@@ -64,8 +64,7 @@ export default {
             if (!picked_instances.value.length || saving.value) return
             saving.value = true
             try {
-                // the backend expects the instance name (Connector_Instance.name)
-                const connectors = picked_instances.value.map(i => ({ name: i.name, identifier: identifiers.value[i.id] || '' }))
+                const connectors = picked_instances.value.map(i => ({ id: i.id, identifier: identifiers.value[i.id] || '' }))
                 const res = await fetch("/case/" + props.object_id + "/add_connector", {
                     method: 'POST',
                     headers: { 'X-CSRFToken': $('#csrf_token').val(), 'Content-Type': 'application/json' },

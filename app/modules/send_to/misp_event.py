@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from copy import copy
 from pathlib import Path
 from pymisp import MISPAttribute, MISPEvent, MISPGalaxy, MISPGalaxyCluster, MISPObject, MISPObjectReference, PyMISP
 import uuid
@@ -9,7 +10,10 @@ from flask import current_app
 from app.utils.tls import misp_ssl
 from app.case.CaseCore import FILE_FOLDER
 
-from .misp_object_event import all_object_to_misp, manage_object_creation, _sync_report_event_reports, bump_event_timestamp, create_extended_event, sync_object_references
+from .misp_object_event import (
+    _sync_report_event_reports, all_object_to_misp, bump_event_timestamp, create_extended_event,
+    event_creation_options, manage_object_creation, new_event, sync_object_references, sync_standalone_attributes,
+)
 
 import conf.config_module as Config
 
@@ -41,8 +45,9 @@ def common_edit(case_task, attribute):
 
 def common_create(case_task, case_uuid, misp_object):
     title = misp_object.add_attribute('title', value=case_task.get("title"))
-    for tag in case_task.get("tags", []):
-        title.add_tag({'name': tag.get("name"), 'colour': tag.get("color")})
+    if title is not None:
+        for tag in case_task.get("tags", []):
+            title.add_tag({'name': tag.get("name"), 'colour': tag.get("color")})
     misp_object.add_attribute('case-uuid', value=case_uuid)
     misp_object.add_attribute('creation-date', value=case_task.get("creation_date"))
     misp_object.add_attribute('deadline', value=case_task.get("deadline"))
@@ -91,10 +96,10 @@ def create_task_resource(resource):
     return misp_object
 
 def event_report_note(case):
-    loc_notes = ""
     if case.get("notes"):
-        loc_notes += f"# (Case) {case.get('title')}\n ---\n\n{case.get('notes')}\n ---\n\n"
-    return loc_notes
+        heading = f"(Case) {case['title']}" if case.get("title") else "Case notes"
+        return f"# {heading}\n ---\n\n{case['notes']}\n ---\n\n"
+    return ""
 
 def event_report_note_task(case):
     loc_notes = ""
@@ -401,7 +406,78 @@ def add_external_references_to_event(misp, event, case):
                 logger.warning("MISP export: failed to add external reference '%s': %s", url, e)
 
 
-def handler(instance, case, user, case_model=None, db_session=None, payload=None):
+def add_flowintel_object(destination, obj, previous, identity_relation, identity_value):
+    """Re-use remote object and attribute IDs, sending only the supplied attributes."""
+    for candidate in previous.get_objects_by_name(obj.name) if previous is not None else ():
+        if not any(a.object_relation == identity_relation and a.value == identity_value for a in candidate.attributes):
+            continue
+        obj.uuid = candidate.uuid
+        # Preserve distribution fields on the remote object.
+        for field in ("distribution", "sharing_group_id", "SharingGroup"):
+            if field in candidate:
+                setattr(obj, field, candidate[field])
+        existing_attributes = {attr.object_relation: attr for attr in candidate.attributes if not attr.get("deleted")}
+        updates = []
+        for attr in obj.attributes:
+            existing = existing_attributes.get(attr.object_relation)
+            if existing is None:
+                updates.append(attr)
+            elif existing.value != attr.value:
+                updated = copy(existing)
+                updated.value = attr.value
+                updates.append(updated)
+        obj.Attribute = updates
+        break
+    if obj.attributes:
+        destination.add_object(obj)
+    return obj
+
+
+def populate_case_event(misp, event, case, previous=None):
+    add_flowintel_object(event, create_case(case), previous, "case-uuid", case["uuid"])
+    for tag in case["tags"]:
+        event.add_tag({"name": tag["name"], "colour": tag["color"]})
+    event = create_galaxy_cluster(misp, event, case["clusters"])
+
+    for task in case["tasks"]:
+        task_object = add_flowintel_object(event, create_task(task, case["uuid"]), previous, "task-uuid", task["uuid"])
+        for note in task["notes"]:
+            obj = create_task_note(note)
+            obj.add_reference(task_object.uuid, relationship_type="note-for")
+            add_flowintel_object(event, obj, previous, "note-uuid", note["uuid"])
+        for resource in task["urls_tools"]:
+            obj = create_task_resource(resource)
+            obj.add_reference(task_object.uuid, relationship_type="resource-for")
+            add_flowintel_object(event, obj, previous, "resource-uuid", resource["uuid"])
+    return event
+
+
+def sync_selected_note_reports(misp, event, case):
+    reports = [(f"case:{case['uuid']}", "Case notes", event_report_note(case))]
+    reports.extend(
+        (f"task:{task['uuid']}", f"Task notes: {task['title']}", event_report_note_task({"tasks": [task]}))
+        for task in case["tasks"] if task["notes"]
+    )
+    existing = {report.uuid: report for report in event.event_reports}
+    for source, name, content in reports:
+        if not content:
+            continue
+        report_uuid = str(uuid.uuid5(uuid.NAMESPACE_URL, f"flowintel:{event.uuid}:{source}"))
+        report = existing.get(report_uuid)
+        if report is None:
+            result = misp.add_event_report(event.id, {"uuid": report_uuid, "name": name, "content": content})
+        elif report.content != content or report.name != name:
+            report.name = name
+            report.content = content
+            result = misp.update_event_report(report)
+        else:
+            continue
+        if isinstance(result, dict) and "errors" in result:
+            return {"message": result["errors"]}
+    return None
+
+
+def handler(instance, case, user, case_model=None, db_session=None, payload=None, *, selective=False):
     """
     instance: name, url, description, uuid, connector_id, api_key, identifier
 
@@ -413,6 +489,19 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
 
     user: id, first_name, last_name, email, role_id, password_hash, api_key, org_id
     """
+    payload = payload or {}
+    if not selective and ("selected_case_fields" in payload or "selected_tasks" in payload):
+        from . import misp_event_partial
+        return misp_event_partial.handler(instance, case, user, case_model=case_model, db_session=db_session, payload=payload)
+    if {"selected_objects", "selected_object_attributes", "selected_standalone_attrs"} & payload.keys():
+        return {"message": "Use the MISP object exporter for individual objects and attributes"}
+
+    default_info = "Flowintel export" if selective else f"Case: {case['title']}"[:255]
+    try:
+        event_options = event_creation_options(instance, payload, default_info)
+    except ValueError as exc:
+        return {"message": str(exc)}
+
     try:
         misp = PyMISP(instance["url"], instance["api_key"], ssl=misp_ssl(), timeout=20)
     except Exception:
@@ -426,12 +515,26 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
     if "identifier" in instance and instance["identifier"]:
         event = misp.get_event(instance["identifier"], pythonify=True)
         if 'errors' in event:
-            if create_extended:
-                return {"message": "Current MISP event not found; cannot create an extended event"}
+            if create_extended or selective or payload.get("update_existing_only"):
+                return {"message": "Current MISP event not found"}
             flag = True
         elif create_extended:
             base_event = event
             flag = True
+        elif selective:
+            # MISP merges supplied attributes by UUID. An event containing
+            # just the changes avoids echoing previously shared data.
+            changes = MISPEvent()
+            changes.uuid = event.uuid
+            changes.published = getattr(event, "published", False)
+            if str(event.get("distribution")) == "4":
+                changes.sharing_group_id = event.get("sharing_group_id")
+            changes = populate_case_event(misp, changes, case, previous=event)
+            if changes.objects or changes.tags or changes.galaxies:
+                event = misp.update_event(changes, pythonify=True)
+                if "errors" in event:
+                    return {"message": event.get("errors", "Error updating event")}
+                add_case_task_references(misp, event, case)
         else:
             misp_objects = event.get_objects_by_name("flowintel-case")
             current_case_object = None
@@ -601,6 +704,7 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
 
                 add_case_task_references(misp, event, case)
 
+        if not flag:
             upload_files_to_event(misp, event, case)
 
             add_subtasks_to_event(misp, event, case)
@@ -618,53 +722,29 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
     if flag:
         is_extended_event = create_extended and base_event is not None
         if is_extended_event:
-            event = create_extended_event(misp, base_event, f"Case: {case['title']}")
-            if isinstance(event, dict) and event.get("message"):
-                return event
+            event = create_extended_event(misp, base_event, event_options)
+            if isinstance(event, dict):
+                return {"message": event.get("message", event.get("errors", "Error creating extended event"))}
         else:
-            event = MISPEvent()
-            event.uuid = str(uuid.uuid4())
-            event.info = f"Case: {case['title']}"  # Required
+            event = new_event(event_options)
             event.threat_level_id = current_app.config.get("MISP_EVENT_THREAT_LEVEL", 4)
             event.analysis = current_app.config.get("MISP_EVENT_ANALYSIS", 0)
 
-        misp_object = create_case(case)
-        event.add_object(misp_object)
-
-        for tag in case["tags"]:
-            event.add_tag({'name': tag["name"], 'colour': tag["color"]})
-
-        event = create_galaxy_cluster(misp, event, case["clusters"])
-
-        # Task
-        loc_misp_task_object = None
-        for task in case["tasks"]:
-            loc_misp_task_object = create_task(task, case["uuid"])
-            event.add_object(loc_misp_task_object)
-
-            ## Task's notes
-            for note in task["notes"]:
-                misp_object = create_task_note(note)
-                misp_object.add_reference(loc_misp_task_object.uuid, relationship_type="note-for")
-                event.add_object(misp_object)
-
-            ## Task's resources
-            for resource in task["urls_tools"]:
-                misp_object = create_task_resource(resource)
-                misp_object.add_reference(loc_misp_task_object.uuid, relationship_type="resource-for")
-                event.add_object(misp_object)
+        event = populate_case_event(misp, event, case)
 
         if is_extended_event:
             event = bump_event_timestamp(event)
             event = misp.update_event(event, pythonify=True)
         else:
             event = misp.add_event(event, pythonify=True)
+        if "errors" in event:
+            return {"message": event.get("errors", "Error with MISP event")}
 
         add_case_task_references(misp, event, case)
 
         ## Get all notes from task to create an event report
         ## Case's notes event report
-        loc_notes = event_report_note(case)
+        loc_notes = "" if selective else event_report_note(case)
         if loc_notes:
             event_report = {
                 "uuid": str(uuid.uuid4()),
@@ -675,7 +755,7 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
             misp.add_event_report(event.get("id"), event_report)
 
         ## Tasks' notes event report
-        loc_notes = event_report_note_task(case)
+        loc_notes = "" if selective else event_report_note_task(case)
 
         if loc_notes:
             event_report = {
@@ -699,7 +779,19 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
     if "errors" in event:
         return {"message": event.get("errors", "Error with MISP event")}
 
-    sync_object_references(misp, event, case.get("objects", []) or [], object_uuid_list)
+    standalone_ids = []
+    if selective:
+        result = sync_selected_note_reports(misp, event, case)
+        if result:
+            return result
+        details, standalone_ids = sync_standalone_attributes(misp, event, case["standalone_attributes"])
+        if case_model and standalone_ids:
+            case_model.result_standalone_attr_module(standalone_ids, instance["id"], case["id"])
+        errors = [detail["error"] for detail in details if detail["status"] == "error"]
+        if errors:
+            return {"message": "Error syncing selected standalone attributes", "errors": errors}
+
+    sync_object_references(misp, event, case.get("objects", []) or [], object_uuid_list, standalone_ids)
 
     # Mirror any 'report'-template objects from the case as MISP EventReports on the event.
     try:

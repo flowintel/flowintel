@@ -12,6 +12,7 @@ from flask_login import  UserMixin, AnonymousUserMixin
 # TEXT in mariadb ~64kB max
 # To enhance portability, we use the LONGTEXT variant on mariaDB whenever a TEXT is declared in Postgres
 # when the text might be longer than 64kB
+from sqlalchemy import case as sql_case
 from sqlalchemy.dialects.mysql import LONGTEXT
 from sqlalchemy.ext.hybrid import hybrid_property
 
@@ -1363,8 +1364,24 @@ class Connector_Instance(db.Model):
     sharing_scope = db.Column(db.String(20), index=True, nullable=False, default="personal", server_default="personal")
     read_only = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
+    @hybrid_property
+    def effective_sharing_scope(self):
+        if self.sharing_scope in {"personal", "org", "global"}:
+            return self.sharing_scope
+        if self.shared_org_id is not None:
+            return "org"
+        return "global" if self.global_api_key else "personal"
+
+    @effective_sharing_scope.expression
+    def effective_sharing_scope(cls):
+        return sql_case(
+            (cls.sharing_scope.in_(("personal", "org", "global")), cls.sharing_scope),
+            (cls.shared_org_id.is_not(None), "org"),
+            (cls.global_api_key != "", "global"),
+            else_="personal",
+        )
+
     def to_json(self):
-        sharing_scope = self.sharing_scope or "personal"
         json_dict = {
             "id": self.id,
             "name": self.name,
@@ -1374,7 +1391,7 @@ class Connector_Instance(db.Model):
             "connector_id": self.connector_id,
             "global_api_key": True if self.global_api_key else False,
             "shared_org_id": self.shared_org_id,
-            "sharing_scope": sharing_scope,
+            "sharing_scope": self.effective_sharing_scope,
             "read_only": self.read_only
         }
         return json_dict
