@@ -248,18 +248,22 @@ export default {
 		</div>
 
 		<!-- Prompt modal -->
-		<div class="modal fade" id="aiPromptModal" tabindex="-1" aria-hidden="true">
+		<div class="modal fade fi-modal" id="aiPromptModal" tabindex="-1" aria-hidden="true">
 			<div class="modal-dialog modal-lg modal-dialog-scrollable">
 				<div class="modal-content">
 					<div class="modal-header">
-						<h5 class="modal-title">Full AI Prompt</h5>
+						<span class="fi-modal-icon"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
+						<div class="fi-modal-heading">
+						    <h1 class="modal-title">Full AI prompt</h1>
+						    <div class="fi-modal-sub">The exact text sent to the AI model</div>
+						</div>
 						<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
 					</div>
 					<div class="modal-body">
 						<pre style="white-space:pre-wrap;">[[ latest_prompt ]]</pre>
 					</div>
 					<div class="modal-footer">
-						<button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+						<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
 					</div>
 				</div>
 			</div>

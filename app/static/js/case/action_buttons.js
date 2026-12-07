@@ -347,12 +347,12 @@ export default {
                         </li>
                         <li>
                             <button type="button" 
-                                    class="dropdown-item" 
+                                    class="dropdown-item fi-menu-danger" 
                                     title="Delete the case" 
                                     data-bs-toggle="modal" 
                                     data-bs-target="#delete_case_modal"
                                     :disabled="!canModifyCase">
-                                <span class="btn btn-danger btn-sm"><i class="fa-solid fa-trash"></i></span> Delete
+                                <span class="fi-menu-icon"><i class="fa-solid fa-trash"></i></span> Delete the case
                             </button>
                         </li>
                     </template>
@@ -361,15 +361,19 @@ export default {
         </div>
         
         <!-- Modal delete case -->
-        <div class="modal fade" id="delete_case_modal" tabindex="-1" aria-labelledby="delete_case_modal" aria-hidden="true">
+        <div class="modal fade fi-modal" id="delete_case_modal" tabindex="-1" aria-labelledby="delete_case_modal" aria-hidden="true">
             <div class="modal-dialog modal-sm">
                 <div class="modal-content" v-if="cases_info">
                     <div class="modal-header">
-                        <h1 class="modal-title fs-5" id="delete_case_modal">Delete '[[cases_info.case.title]]' ?</h1>
+                        <span class="fi-modal-icon fi-modal-icon--danger"><i class="fa-solid fa-trash"></i></span>
+                        <div class="fi-modal-heading">
+                            <h1 class="modal-title" id="delete_case_modal">Delete '[[cases_info.case.title]]' ?</h1>
+                            <div class="fi-modal-sub">The case, its tasks, notes and files will be deleted</div>
+                        </div>
                         <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                         <button class="btn btn-danger" @click="delete_case(cases_info.case.id)"><i class="fa-solid fa-trash"></i> Confirm</button>
                     </div>
                 </div>
@@ -377,11 +381,15 @@ export default {
         </div>
 
         <!-- Modal fork case -->
-        <div class="modal fade" id="fork_case_modal" tabindex="-1" aria-labelledby="fork_case_modal" aria-hidden="true">
+        <div class="modal fade fi-modal" id="fork_case_modal" tabindex="-1" aria-labelledby="fork_case_modal" aria-hidden="true">
             <div class="modal-dialog modal-sm">
                 <div class="modal-content" v-if="cases_info">
                     <div class="modal-header">
-                        <h1 class="modal-title fs-5" id="fork_case_modal">Fork '[[cases_info.case.title]]'</h1>
+                        <span class="fi-modal-icon"><i class="fa-solid fa-code-fork"></i></span>
+                        <div class="fi-modal-heading">
+                            <h1 class="modal-title" id="fork_case_modal">Fork '[[cases_info.case.title]]'</h1>
+                            <div class="fi-modal-sub">Copy this case into a new one</div>
+                        </div>
                         <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
@@ -389,7 +397,7 @@ export default {
                         <div id="collapseForkBody"></div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                         <button class="btn btn-primary" @click="fork_case(cases_info.case.id)"><i class="fa-solid fa-check"></i> Confirm</button>
                     </div>
                 </div>
@@ -397,11 +405,15 @@ export default {
         </div>
 
         <!-- Modal merge case -->
-        <div class="modal fade" id="merge_case_modal" tabindex="-1" aria-labelledby="merge_case_modal" aria-hidden="true">
+        <div class="modal fade fi-modal" id="merge_case_modal" tabindex="-1" aria-labelledby="merge_case_modal" aria-hidden="true">
             <div class="modal-dialog modal-md">
                 <div class="modal-content" v-if="cases_info">
                     <div class="modal-header">
-                        <h1 class="modal-title fs-5" >Merge '[[cases_info.case.title]]'</h1>
+                        <span class="fi-modal-icon"><i class="fa-solid fa-code-merge"></i></span>
+                        <div class="fi-modal-heading">
+                            <h1 class="modal-title">Merge '[[cases_info.case.title]]'</h1>
+                            <div class="fi-modal-sub">Move this case into another case</div>
+                        </div>
                         <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
@@ -418,7 +430,7 @@ export default {
                         </div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                         <button class="btn btn-primary" @click="merge_case()"><i class="fa-solid fa-check"></i> Confirm</button>
                     </div>
                 </div>
@@ -426,11 +438,15 @@ export default {
         </div>
 
         <!-- Modal template case -->
-        <div class="modal fade" id="template_case_modal" tabindex="-1" aria-labelledby="template_case_modal" aria-hidden="true" v-if="can_manage_templates">
+        <div class="modal fade fi-modal" id="template_case_modal" tabindex="-1" aria-labelledby="template_case_modal" aria-hidden="true" v-if="can_manage_templates">
             <div class="modal-dialog modal-md">
                 <div class="modal-content" v-if="cases_info">
                     <div class="modal-header">
-                        <h1 class="modal-title fs-5" id="template_case_modal">Create a case template for '[[cases_info.case.title]]'</h1>
+                        <span class="fi-modal-icon"><i class="fa-solid fa-layer-group"></i></span>
+                        <div class="fi-modal-heading">
+                            <h1 class="modal-title" id="template_case_modal">Create a case template for '[[cases_info.case.title]]'</h1>
+                            <div class="fi-modal-sub">Reuse this case as a template for new cases</div>
+                        </div>
                         <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
                     <div class="modal-body">
@@ -438,7 +454,7 @@ export default {
                         <div id="collapseTemplateBody"></div>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
                         <button class="btn btn-primary" @click="create_template(cases_info.case.id)"><i class="fa-solid fa-check"></i> Confirm</button>
                     </div>
                 </div>
