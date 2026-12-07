@@ -587,6 +587,7 @@ def test_api_task_note_deletion_cleans_up_uploaded_images_and_keeps_regular_atta
         assert db.session.get(File, ordinary_id) is not None
 
 
+@pytest.mark.concurrent_db
 def test_concurrent_deletion_of_the_same_task_note_cleans_up_once(client, app, note_targets, tmp_path, monkeypatch):
     cid, tid = note_targets
     base = f'/case/{cid}'
@@ -702,6 +703,7 @@ def test_deleting_case_preserves_shared_links_and_original_visibility(client, ap
         assert not (tmp_path / image['file']['uuid']).exists()
 
 
+@pytest.mark.legacy_db
 def test_maintenance_finishes_interrupted_cleanup_after_owner_deletion(client, app, note_targets, tmp_path, monkeypatch):
     cid, _ = note_targets
     image = upload(client, f'/case/{cid}/note_images', image_bytes()).json
@@ -721,6 +723,7 @@ def test_maintenance_finishes_interrupted_cleanup_after_owner_deletion(client, a
     assert not path.exists()
 
 
+@pytest.mark.concurrent_db
 def test_concurrent_saves_remove_shared_image_once(client, app, note_targets, tmp_path):
     cid, tid = note_targets
     result = upload(client, f'/case/{cid}/note_images', image_bytes()).json
@@ -747,6 +750,7 @@ def test_concurrent_saves_remove_shared_image_once(client, app, note_targets, tm
     assert not (tmp_path / result['file']['uuid']).exists()
 
 
+@pytest.mark.legacy_db
 def test_case_autosave_waits_for_explicit_save_when_removing_images(client, app, note_targets, tmp_path):
     cid, _ = note_targets
     uploaded = upload(client, f'/case/{cid}/note_images', image_bytes()).json
@@ -913,6 +917,7 @@ def test_discard_requires_csrf_the_upload_owner_and_scope(client, app, note_targ
     assert removed.json['deleted_file_ids'] == [image['file']['id']]
 
 
+@pytest.mark.legacy_db
 def test_reap_expired_drafts_keeps_saved_references_and_active_uploads(client, app, note_targets, tmp_path, monkeypatch):
     cid, tid = note_targets
     case_upload = f'/case/{cid}/note_images'
@@ -942,6 +947,7 @@ def test_reap_expired_drafts_keeps_saved_references_and_active_uploads(client, a
     assert (tmp_path / active['file']['uuid']).is_file()
 
 
+@pytest.mark.legacy_db
 @pytest.mark.parametrize('target', ['case', 'task'])
 def test_lease_renewal_requires_upload_owner_and_scope(client, app, note_targets, tmp_path, target):
     cid, tid = note_targets
@@ -972,6 +978,7 @@ def test_lease_renewal_requires_upload_owner_and_scope(client, app, note_targets
     assert (tmp_path / image['file']['uuid']).is_file()
 
 
+@pytest.mark.legacy_db
 def test_reaper_rechecks_expiry_after_selecting_a_candidate(client, app, note_targets, tmp_path, monkeypatch):
     cid, _ = note_targets
     image = upload(client, f'/case/{cid}/note_images', image_bytes()).json
@@ -992,6 +999,7 @@ def test_reaper_rechecks_expiry_after_selecting_a_candidate(client, app, note_ta
     assert (tmp_path / image['file']['uuid']).is_file()
 
 
+@pytest.mark.legacy_db
 def test_reaper_recovers_both_sides_of_an_interrupted_delete(client, app, note_targets, tmp_path):
     cid, _ = note_targets
     image = upload(client, f'/case/{cid}/note_images', image_bytes()).json
