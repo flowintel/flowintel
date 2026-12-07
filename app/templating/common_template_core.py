@@ -30,7 +30,12 @@ def paginate_templates(candidates, template, page, per_page, title_filter, title
         candidates = candidates.filter(template.title.ilike(f"%{title_search}%"))
     matching_ids = candidates.with_entities(template.id)
     query = template.query.filter(template.id.in_(matching_ids.statement))
-    order = template.title if title_filter == "true" else template.last_modif.desc()
+    if title_filter == "desc":
+        order = template.title.desc()
+    elif title_filter in ("asc", "true"):
+        order = template.title.asc()
+    else:
+        order = template.last_modif.desc()
     result = query.order_by(order, template.id).paginate(
         page=page, per_page=per_page, max_per_page=100, error_out=False,
     )

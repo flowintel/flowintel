@@ -32,6 +32,37 @@ def signed_in_client(app, client):
 
 
 @pytest.mark.parametrize(
+    "endpoint, model, items_key",
+    [
+        ("/templating/get_page_case_templates", Case_Template, "templates"),
+        ("/templating/get_page_task_templates", Task_Template, "templates"),
+        ("/tools/note_template/get_by_page", Note_Template_Model, "notes"),
+    ],
+)
+def test_template_title_order_is_applied_before_pagination(app, signed_in_client, endpoint, model, items_key):
+    with app.app_context():
+        titles = ["C", "A", "K", "J", "G", "D", "F", "I", "B", "H", "E", "B"]
+        timestamp = datetime.now(timezone.utc)
+        templates = [model(title=title, last_modif=timestamp) for title in titles]
+        db.session.add_all(templates)
+        db.session.flush()
+        rows = [(template.id, template.title) for template in templates]
+        db.session.commit()
+
+    for order in ("desc", "asc", "true"):
+        expected = sorted(rows, key=lambda row: row[1], reverse=order == "desc")
+        for page_number, expected_page in enumerate((expected[:10], expected[10:]), start=1):
+            response = signed_in_client.get(
+                endpoint, query_string={"page": page_number, "per_page": 10, "title": order},
+            )
+            assert response.status_code == 200
+            data = response.json
+            assert data["total"] == len(rows)
+            assert data["nb_pages"] == 2
+            assert [(template["id"], template["title"]) for template in data[items_key]] == expected_page
+
+
+@pytest.mark.parametrize(
     "kind, model, tag_link, owner_column, cluster_link",
     [
         ("case", Case_Template, Case_Template_Tags, "case_id", Case_Template_Galaxy_Tags),
@@ -73,6 +104,9 @@ def test_template_pagination_counts_distinct_matches(
     clusters = json.dumps(["review cluster 0", "review cluster 1"])
     assert page(tags=tags, clusters=clusters) == (ids[:10], 2, 11)
     assert page(2, tags=tags, clusters=clusters) == (ids[10:], 2, 11)
+    descending_ids = list(reversed(ids))
+    assert page(title="desc", tags=tags, clusters=clusters) == (descending_ids[:10], 2, 11)
+    assert page(2, title="desc", tags=tags, clusters=clusters) == (descending_ids[10:], 2, 11)
     assert page(tags=tags, or_and_taxo="false") == (ids[10:], 1, 1)
     assert page(taxonomies=json.dumps(["review-0", "review-1"]), or_and_taxo="false") == (ids[10:], 1, 1)
     assert page(clusters=clusters, or_and_galaxies="false") == (ids[10:], 1, 1)

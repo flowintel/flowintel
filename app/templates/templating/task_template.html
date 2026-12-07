@@ -58,7 +58,7 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label for="taskSortSelect" class="form-label"><i class="fa-solid fa-arrow-down-a-z fa-sm me-1"></i>Sort by</label>
-                        <select id="taskSortSelect" class="form-select form-select-sm" v-model="sort_mode" @change="apply_sort">
+                        <select id="taskSortSelect" class="form-select form-select-sm" v-model="sort_mode" @change="fetch_template(1)">
                             <option value="none">None (default order)</option>
                             <option value="asc">Title (A &rarr; Z)</option>
                             <option value="desc">Title (Z &rarr; A)</option>
@@ -158,9 +158,6 @@
                     fetch_template(1)
                 }
 
-                let title_filter = false
-                let asc_desc = true
-
                 // Populated by <tag_filter>'s @change — see on_tag_filter_change.
                 const tag_filter_state = ref({ tags: [], taxonomies: [], clusters: [], galaxies: [], custom_tags: [], or_and_taxo: false, or_and_galaxies: false })
                 function on_tag_filter_change(payload){
@@ -181,22 +178,15 @@
                     if(tag_filter_state.value.galaxies.length) galax = "&galaxies=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.galaxies))
                     if(tag_filter_state.value.clusters.length) clusters = "&clusters=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.clusters))
                     if(tag_filter_state.value.custom_tags.length) custom_tg = "&custom_tags=" + encodeURIComponent(JSON.stringify(tag_filter_state.value.custom_tags))
-                    let url = `/templating/get_page_task_templates?page=${page}&per_page=${per_page.value}&or_and_taxo=${tag_filter_state.value.or_and_taxo}&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}&title=${title_filter}${tags}${taxo}${galax}${clusters}${custom_tg}`
+                    let url = `/templating/get_page_task_templates?page=${page}&per_page=${per_page.value}&or_and_taxo=${tag_filter_state.value.or_and_taxo}&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}&title=${sort_mode.value}${tags}${taxo}${galax}${clusters}${custom_tg}`
                     if (search_query.value) url += '&q=' + encodeURIComponent(search_query.value)
                     const res = await fetch(url)
                     const loc = await res.json()
                     if (request_id !== list_request) return
                     const last_page = Math.max(loc.nb_pages, 1)
                     if (page > last_page) return fetch_template(last_page)
-                    if (!asc_desc) loc.templates.reverse()
                     templates_list.value = loc
                     current_page.value = page
-                }
-
-                function apply_sort(){
-                    title_filter = sort_mode.value !== 'none'
-                    asc_desc = sort_mode.value !== 'desc'
-                    fetch_template(1)
                 }
 
                 function onInput(e){
@@ -224,8 +214,7 @@
                     getTextColor,
                     mapIcon,
                     truncateText,
-                    sort_mode,
-                    apply_sort
+                    sort_mode
                 }
             }
         }).mount('#main-container')

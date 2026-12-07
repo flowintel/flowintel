@@ -63,11 +63,11 @@
                         <span class="ct-tab-sub"><i class="fa-solid fa-arrow-down-wide-short"></i>Sort by</span>
                     </div>
                     <div class="ct-sort-grid">
-                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortNone" value="none" v-model="sort_mode" @change="apply_sort">
+                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortNone" value="none" v-model="sort_mode" @change="fetch_templates(1)">
                         <label class="ct-sort-card" for="caseTplSortNone"><i class="fa-solid fa-list-ol"></i><span><strong>Default</strong><small>The default order</small></span></label>
-                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortAsc" value="asc" v-model="sort_mode" @change="apply_sort">
+                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortAsc" value="asc" v-model="sort_mode" @change="fetch_templates(1)">
                         <label class="ct-sort-card" for="caseTplSortAsc"><i class="fa-solid fa-arrow-down-a-z"></i><span><strong>Title A → Z</strong><small>By name, ascending</small></span></label>
-                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortDesc" value="desc" v-model="sort_mode" @change="apply_sort">
+                        <input class="ct-sort-input" type="radio" name="caseTplSort" id="caseTplSortDesc" value="desc" v-model="sort_mode" @change="fetch_templates(1)">
                         <label class="ct-sort-card" for="caseTplSortDesc"><i class="fa-solid fa-arrow-up-z-a"></i><span><strong>Title Z → A</strong><small>By name, descending</small></span></label>
                     </div>
 
@@ -194,8 +194,6 @@
                     history.replaceState(history.state, '', u)
                     fetch_templates(1)
                 }
-                let title_filter = false
-                let asc_desc = true
 
                 // Table or cards: the URL wins (shared links), then the browser's last choice.
                 function read_view(v) { return v === 'cards' || v === 'table' ? v : null }
@@ -226,7 +224,7 @@
                     let loc_page = `page=${page}&per_page=${per_page.value}`
                     let loc_or_and_taxo = `&or_and_taxo=${tag_filter_state.value.or_and_taxo}`
                     let loc_or_and_galax = `&or_and_galaxies=${tag_filter_state.value.or_and_galaxies}`
-                    let loc_title = `&title=${title_filter}`
+                    let loc_title = `&title=${sort_mode.value}`
                     let loc_q = ''
                     if (search_query.value) loc_q = '&q=' + encodeURIComponent(search_query.value)
 
@@ -248,11 +246,7 @@
                         if (request_id !== list_request) return
                         const last_page = Math.max(loc.nb_pages, 1)
                         if (page > last_page) return fetch_templates(last_page)
-                        templates_list.value = {
-                            templates: asc_desc ? loc.templates : loc.templates.reverse(),
-                            nb_pages: loc.nb_pages,
-                            total: loc.total
-                        }
+                        templates_list.value = loc
                         current_page.value = page
                     } finally {
                         if (request_id === list_request) loading.value = false
@@ -281,12 +275,6 @@
                     display_toast(res)
                 }
 
-                function apply_sort(){
-                    title_filter = sort_mode.value !== 'none'
-                    asc_desc = sort_mode.value !== 'desc'
-                    fetch_templates(1)
-                }
-
                 function onInput(e){
                     clearTimeout(searchTimer)
                     search_query.value = e.target.value
@@ -313,8 +301,7 @@
                     delete_case,
                     fetch_templates,
                     onInput,
-                    sort_mode,
-                    apply_sort
+                    sort_mode
                 }
             }
         }).mount('#main-container')
