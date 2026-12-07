@@ -40,6 +40,7 @@
 
 const { ref, computed, watch, onMounted, nextTick } = Vue
 import { renderMarkdown, runMermaid } from './markdown-render.js'
+import { offerNoteImageAttachments } from '../case/note-image-actions.js'
 
 // ── highlight.js lazy loader ───────────────────────────────────────────────────
 // Injects a <script> tag once, reuses window.hljs for all instances.
@@ -247,7 +248,9 @@ function detect_language(code, hint) {
 export default {
     name: 'SmartRender',
 
+    emits: ['image-attached'],
     props: {
+        imageAttachmentUrl: { type: String, default: '' },
         code: { type: String, required: true },
         language: { type: String, default: 'auto' },
         title: { type: String, default: '' },
@@ -425,7 +428,7 @@ export default {
     </div>
     `,
 
-    setup(props) {
+    setup(props, { emit }) {
 
         // ── Core state ────────────────────────────────────────────────
         const hljs_ready = ref(false)
@@ -514,6 +517,9 @@ export default {
             if (!search_term.value) return rendered_md.value
             return inject_search_marks(rendered_md.value, search_term.value, null, cur_match.value)
         })
+        watch([rendered_md_with_search, md_preview_ref, () => props.imageAttachmentUrl], () => {
+            offerNoteImageAttachments(md_preview_ref.value, props.imageAttachmentUrl, file => emit('image-attached', file))
+        }, { flush: 'post' })
 
         // Auto-highlighted HTML (extraHighlights only, no interactive search yet)
         const highlighted_with_extras = computed(() => {

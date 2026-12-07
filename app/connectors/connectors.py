@@ -32,10 +32,16 @@ def _set_instance_sharing_scope_choices(form, user):
 @login_required
 def connectors():
     """connectors' index page"""
+    return render_template("connectors/connectors.html")
+
+
+@connector_blueprint.route("/initialize_builtin_connectors", methods=['POST'])
+@login_required
+def initialize_builtin_connectors():
     # Instances created before Rulezet was a default connector get it here
     from ..utils.init_db import create_rulezet_connector
     create_rulezet_connector()
-    return render_template("connectors/connectors.html")
+    return '', 204
 
 @connector_blueprint.route("/connectors_icons", methods=['GET'])
 @login_required

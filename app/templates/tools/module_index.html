@@ -126,6 +126,7 @@
 
 {% block script %}
     <script type="module">
+        import { postWithCsrf } from '/static/js/csrf.js'
         const { createApp, ref, computed, watch } = Vue
         import {display_toast, message_list} from '/static/js/toaster.js'
         import Pagination from '/static/js/components/pagination.js'
@@ -188,7 +189,7 @@
 
                 async function reload() {
                     reloading.value = true
-                    const res = await fetch("/tools/reload_module")
+                    const res = await postWithCsrf("/tools/reload_module")
                     display_toast(res)
                     await fetch_module()
                     reloading.value = false

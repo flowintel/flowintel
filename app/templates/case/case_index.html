@@ -147,6 +147,7 @@
 
 {% block script %}
     <script type="module">
+        import { postWithCsrf } from '/static/js/csrf.js'
         import Pagination from '/static/js/components/pagination.js'
         import case_list from '/static/js/components/case_list.js'
         import tag_filter from '/static/js/components/misp_tag_filter.js'
@@ -354,7 +355,7 @@
                 async function complete_case(case_loc, is_revived) {
                     const action = is_revived ? 'revive' : 'complete'
                     if (!confirm(`Are you sure you want to ${action} this case?`)) return
-                    const res = await fetch(`/case/${case_loc.id}/complete_case?revived=${is_revived}`)
+                    const res = await postWithCsrf(`/case/${case_loc.id}/complete_case?revived=${is_revived}`)
                     if (res.status === 200) {
                         // the case moves to the other list (open ↔ finished)
                         const cases = case_list.value.cases

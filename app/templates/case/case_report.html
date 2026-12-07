@@ -4,9 +4,11 @@
 {{ super() }}
 <script src="{{ url_for('static',filename='js/vendor/html2pdf.bundle.min.js') }}"></script>
 <style>
-#report-rendered { white-space: normal !important; }
-#report-rendered li > p { margin: 0; }
-#report-rendered .mermaid { margin: .8em 0; background: transparent; }
+.report-markdown { width: 100%; white-space: normal !important; }
+.report-markdown li > p { margin: 0; }
+.report-markdown img { max-width: 100%; max-height: 250mm; height: auto; object-fit: contain; break-inside: avoid; }
+.report-markdown .mermaid { margin: .8em 0; background: transparent; }
+.report-pdf-container { position: fixed; top: 0; left: -10000px; }
 </style>
 {% endblock %}
 
@@ -23,7 +25,7 @@
         <div class="card-body">
             <h5 class="card-title mb-3">Report options</h5>
 
-            <div class="row g-3">
+            <div class="row g-3" id="report-options">
                 <!-- Case -->
                 <div class="col-12 col-lg-4">
                     <p class="fw-semibold mb-2">Case</p>
@@ -74,7 +76,7 @@
                     </div>
                 </div>
 
-                <!-- Audit -->
+                {% if current_user.is_admin() %}
                 <div class="col-12 col-lg-4">
                     <p class="fw-semibold mb-2">Audit</p>
                     <div class="form-check form-switch">
@@ -86,6 +88,7 @@
                         <label class="form-check-label" for="opt-timeline">Timeline</label>
                     </div>
                 </div>
+                {% endif %}
             </div>
 
             <div class="mt-4">
@@ -107,20 +110,25 @@
         <div class="d-flex align-items-center justify-content-between mb-2">
             <h5 class="mb-0">Generated report</h5>
             <div class="d-flex gap-2 flex-wrap">
-                <button class="btn btn-outline-danger btn-sm" id="btn-download-pdf" disabled title="Download report as PDF">
+                <button class="btn btn-outline-danger btn-sm" id="btn-download-pdf" data-report-pdf="download" title="Download report as PDF">
                     <i class="fa-solid fa-file-pdf me-1"></i>Download as PDF
                 </button>
-                <button class="btn btn-outline-secondary btn-sm" id="btn-attach-pdf" disabled title="Attach report as PDF to this case">
+                {% if can_save_to_case %}
+                <button class="btn btn-outline-secondary btn-sm" id="btn-attach-pdf" data-report-pdf="attach" title="Attach report as PDF to this case">
                     <i class="fa-solid fa-paperclip me-1"></i>Attach to case as PDF
                 </button>
-                <button class="btn btn-outline-secondary btn-sm" id="btn-create-misp-object" disabled title="Attach this report to the case as a MISP 'report' object">
+                <button class="btn btn-outline-secondary btn-sm" id="btn-create-misp-object" title="Attach this report to the case as a MISP 'report' object">
                     <i class="fa-solid fa-cube me-1"></i>Create MISP object report
                 </button>
+                {% endif %}
                 <button class="btn btn-outline-secondary btn-sm" id="btn-toggle-raw">
-                    <i class="fa-solid fa-code me-1"></i>Show raw Markdown
+                    <i class="fa-solid fa-code me-1"></i>Edit Markdown
                 </button>
                 <button class="btn btn-outline-secondary btn-sm" id="btn-copy" title="Copy to clipboard">
                     <i class="fa-solid fa-copy me-1"></i>Copy
+                </button>
+                <button class="btn btn-outline-secondary btn-sm d-none" id="btn-download-markdown" title="Download the signed Markdown">
+                    <i class="fa-solid fa-download me-1"></i>Download .md
                 </button>
                 <button class="btn btn-outline-secondary btn-sm d-none" id="btn-download-sig" title="Download detached GPG signature">
                     <i class="fa-solid fa-file-signature me-1"></i>Download .sig
@@ -131,8 +139,13 @@
 
         <!-- GPG signature banner -->
         <div id="sig-banner" class="d-none mb-2">
-            <div class="d-flex align-items-center gap-2">
-                <span id="sig-badge" class="badge"></span>
+            <div class="d-flex flex-wrap align-items-center gap-2">
+                <span id="sig-badge" class="badge" aria-live="polite"></span>
+                {% if can_sign_report %}
+                <button class="btn btn-outline-secondary btn-sm d-none" type="button" id="btn-sign-draft">
+                    <i class="fa-solid fa-file-signature me-1"></i>Sign edited draft
+                </button>
+                {% endif %}
                 <button class="btn btn-link btn-sm p-0 text-decoration-none" type="button"
                         data-bs-toggle="collapse" data-bs-target="#sig-details">
                     Details
@@ -144,11 +157,10 @@
             </div>
         </div>
         <!-- Rendered HTML view (default) -->
-        <div id="report-rendered" class="border rounded p-3 bg-white markdown-render"
-             style="width:100%; max-height: 70vh; overflow-y: auto;"></div>
-        <!-- Raw Markdown view (hidden by default) -->
-        <div id="report-raw" class="border rounded p-3 bg-white d-none"
-             style="white-space: pre-wrap; font-family: monospace; font-size: 0.875rem; max-height: 70vh; overflow-y: auto;"></div>
+        <div id="report-rendered" class="border rounded p-3 bg-white markdown-render report-markdown"
+             style="max-height: 70vh; overflow-y: auto;"></div>
+        <textarea id="report-raw" class="form-control font-monospace d-none" rows="18"
+                  aria-label="Report Markdown draft" spellcheck="false"></textarea>
     </div>
 </div>
 {% endblock %}
@@ -169,26 +181,30 @@
     // Vue has now re-rendered #main-container — attach listeners to the fresh DOM
     const CASE_ID = {{ case.id }};
 
-    let rawMarkdown = ''
-    let rawSignature = ''
-    let showingRaw = false
-
-    const OPTION_IDS = [
-        "opt-metadata", "opt-title", "opt-description", "opt-tasks",
-        "opt-files", "opt-notes", "opt-tags", "opt-objects",
-        "opt-taxonomies", "opt-audit", "opt-timeline",
-    ];
+    const reportOptions = Array.from(document.querySelectorAll('#report-options input[type="checkbox"]'));
+    const reportOutput = document.getElementById("report-output");
+    const reportEditor = document.getElementById("report-raw");
+    const reportPreview = document.getElementById("report-rendered");
+    const toggleEditor = document.getElementById("btn-toggle-raw");
+    const signDraftButton = document.getElementById("btn-sign-draft");
+    const downloadMarkdownButton = document.getElementById("btn-download-markdown");
+    const pdfButtons = reportOutput.querySelectorAll("[data-report-pdf]");
+    let generatedReport = null;
+    let initialDraft = '';
+    let editedSignature = null;
+    let draftRevision = 0;
+    let generating = false;
 
     function update_generate_button_state() {
-        const any_selected = OPTION_IDS.some(id => document.getElementById(id).checked);
+        const any_selected = reportOptions.some(option => option.checked);
         const btn = document.getElementById("btn-generate");
         const hint = document.getElementById("no-options-hint");
-        btn.disabled = !any_selected;
+        btn.disabled = generating || !any_selected;
         hint.classList.toggle("d-none", any_selected);
     }
 
-    OPTION_IDS.forEach(id => {
-        document.getElementById(id).addEventListener("change", update_generate_button_state);
+    reportOptions.forEach(option => {
+        option.addEventListener("change", update_generate_button_state);
     });
     update_generate_button_state();
 
@@ -212,27 +228,83 @@
         banner.textContent = "";
     }
 
-    async function render_report_preview(markdown) {
-        const rendered = document.getElementById("report-rendered");
-        rendered.innerHTML = await renderMarkdown(markdown, { breaks: true });
-        await runMermaid(rendered);
+    function report_markdown() {
+        return reportEditor.value === initialDraft ? generatedReport?.report || '' : reportEditor.value;
+    }
+
+    function report_signature_info() {
+        return reportEditor.value === initialDraft ? generatedReport : editedSignature;
+    }
+
+    function update_signature_display() {
+        const banner = document.getElementById('sig-banner');
+        const badge = document.getElementById('sig-badge');
+        const block = document.getElementById('sig-block');
+        const download = document.getElementById('btn-download-sig');
+        const details = banner.querySelector('[data-bs-toggle="collapse"]');
+        const info = report_signature_info();
+        const signature = info?.signature || '';
+        const edited = reportEditor.value !== initialDraft;
+        let message = '';
+        if (edited && signDraftButton && !signature) {
+            message = 'Edited draft is unsigned';
+        } else if (info?.signature_error) {
+            message = 'Signing failed: ' + info.signature_error;
+        }
+
+        block.textContent = signature;
+        download.classList.toggle('d-none', !signature);
+        downloadMarkdownButton.classList.toggle('d-none', !signature);
+        details.classList.toggle('d-none', !signature);
+        banner.classList.toggle('d-none', !signature && !message);
+        signDraftButton?.classList.toggle('d-none', !edited || !!signature || !reportEditor.value.trim());
+        if (!signature) document.getElementById('sig-details').classList.remove('show');
+
+        if (signature) {
+            badge.className = 'badge bg-success-subtle text-success border border-success-subtle';
+            badge.textContent = 'Markdown signed by ' + (info.signed_by || 'unknown') + ' at ' + (info.signed_at || '');
+        } else {
+            badge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
+            badge.textContent = message;
+        }
+    }
+
+    function draft_changed() {
+        draftRevision += 1;
+        editedSignature = null;
+        update_signature_display();
+    }
+
+    function show_markdown_editor(editing) {
+        reportPreview.classList.toggle('d-none', editing);
+        reportEditor.classList.toggle('d-none', !editing);
+        toggleEditor.innerHTML = editing
+            ? '<i class="fa-solid fa-eye me-1"></i>Show preview'
+            : '<i class="fa-solid fa-code me-1"></i>Edit Markdown';
+        if (editing) reportEditor.focus();
+    }
+
+    async function render_report(markdown, target) {
+        target.innerHTML = await renderMarkdown(markdown, { breaks: true });
+        await runMermaid(target);
+        await Promise.all(Array.from(target.querySelectorAll('img'), async image => {
+            image.loading = 'eager';
+            try {
+                await image.decode();
+            } catch {
+                const caption = document.createElement('span');
+                caption.textContent = image.alt ? `[Image unavailable: ${image.alt}]` : '[Image unavailable]';
+                image.replaceWith(caption);
+            }
+        }));
     }
 
     document.getElementById("btn-generate").addEventListener("click", async function () {
-        const options = {
-            include_metadata:    document.getElementById("opt-metadata").checked,
-            include_title:       document.getElementById("opt-title").checked,
-            include_description: document.getElementById("opt-description").checked,
-            include_tasks:       document.getElementById("opt-tasks").checked,
-            include_files:       document.getElementById("opt-files").checked,
-            include_notes:       document.getElementById("opt-notes").checked,
-            include_tags:        document.getElementById("opt-tags").checked,
-            include_objects:     document.getElementById("opt-objects").checked,
-            include_standalone_attributes: document.getElementById("opt-standalone-attributes").checked,
-            include_taxonomies:  document.getElementById("opt-taxonomies").checked,
-            include_audit:       document.getElementById("opt-audit").checked,
-            include_timeline:    document.getElementById("opt-timeline").checked,
-        };
+        const options = {};
+        for (const option of reportOptions) {
+            const section = option.id.slice(4).replaceAll('-', '_');
+            options['include_' + section] = option.checked;
+        }
 
         if (!Object.values(options).some(Boolean)) {
             message_list.value.push({ message: "Select at least one section to include in the report.", toast_class: "warning-subtle" });
@@ -240,9 +312,10 @@
             return;
         }
 
-        this.disabled = true;
+        generating = true;
+        update_generate_button_state();
         document.getElementById("generate-spinner").classList.remove("d-none");
-        document.getElementById("report-output").classList.add("d-none");
+        reportOutput.classList.add("d-none");
         clear_action_status();
 
         try {
@@ -261,74 +334,75 @@
                 return;
             }
 
-            rawMarkdown = data.report;
-            rawSignature = data.signature || '';
-            showingRaw = false;
-            document.getElementById("btn-download-pdf").removeAttribute("disabled");
-            document.getElementById("btn-attach-pdf").removeAttribute("disabled");
-            document.getElementById("btn-create-misp-object").removeAttribute("disabled");
-
-            // Signature banner
-            const sigBanner = document.getElementById('sig-banner');
-            const sigBadge  = document.getElementById('sig-badge');
-            const sigBlock  = document.getElementById('sig-block');
-            const sigBtn    = document.getElementById('btn-download-sig');
-            const detailsBtn = sigBanner.querySelector('[data-bs-toggle="collapse"]');
-            sigBlock.textContent = '';
+            generatedReport = data;
+            reportEditor.value = data.report;
+            // Textareas normalize newlines. Keep the original signed bytes for an unedited draft.
+            initialDraft = reportEditor.value;
             document.getElementById('sig-details').classList.remove('show');
-            if (rawSignature) {
-                sigBadge.className = 'badge bg-success-subtle text-success border border-success-subtle';
-                sigBadge.innerHTML = '<i class="fa-solid fa-file-signature me-1"></i>';
-                sigBadge.append('Digitally signed by ' + (data.signed_by || 'unknown') + ' at ' + (data.signed_at || ''));
-                sigBlock.textContent = rawSignature;
-                sigBanner.classList.remove('d-none');
-                sigBtn.classList.remove('d-none');
-                detailsBtn.classList.remove('d-none');
-            } else if (data.signature_error) {
-                sigBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle';
-                sigBadge.innerHTML = '<i class="fa-solid fa-triangle-exclamation me-1"></i>';
-                sigBadge.append('Signing failed: ' + data.signature_error);
-                sigBanner.classList.remove('d-none');
-                sigBtn.classList.add('d-none');
-                detailsBtn.classList.add('d-none');
-            } else {
-                sigBanner.classList.add('d-none');
-                sigBtn.classList.add('d-none');
-            }
-
-            // Render HTML by default
-            await render_report_preview(rawMarkdown);
-            document.getElementById("report-raw").textContent = rawMarkdown;
-            document.getElementById("report-rendered").classList.remove("d-none");
-            document.getElementById("report-raw").classList.add("d-none");
-            document.getElementById("btn-toggle-raw").innerHTML = '<i class="fa-solid fa-code me-1"></i>Show raw Markdown';
-
-            document.getElementById("report-output").classList.remove("d-none");
-            document.getElementById("report-output").scrollIntoView({ behavior: "smooth" });
+            draft_changed();
+            show_markdown_editor(false);
+            reportOutput.classList.remove("d-none");
+            await render_report(report_markdown(), reportPreview);
+            reportOutput.scrollIntoView({ behavior: "smooth" });
         } catch (e) {
             message_list.value.push({ message: "An error occurred while generating the report.", toast_class: "danger-subtle" });
         } finally {
-            this.disabled = false;
+            if (generatedReport) reportOutput.classList.remove("d-none");
             document.getElementById("generate-spinner").classList.add("d-none");
+            generating = false;
             update_generate_button_state();
         }
     });
 
-    document.getElementById("btn-toggle-raw").addEventListener("click", function () {
-        showingRaw = !showingRaw;
-        if (showingRaw) {
-            document.getElementById("report-rendered").classList.add("d-none");
-            document.getElementById("report-raw").classList.remove("d-none");
-            this.innerHTML = '<i class="fa-solid fa-eye me-1"></i>Show rendered';
-        } else {
-            document.getElementById("report-raw").classList.add("d-none");
-            document.getElementById("report-rendered").classList.remove("d-none");
-            this.innerHTML = '<i class="fa-solid fa-code me-1"></i>Show raw Markdown';
+    reportEditor.addEventListener("input", draft_changed);
+    signDraftButton?.addEventListener("click", async function () {
+        const markdown = report_markdown();
+        if (!markdown.trim() || reportEditor.value === initialDraft || editedSignature) return;
+        const revision = draftRevision;
+        const originalLabel = this.innerHTML;
+        this.disabled = true;
+        this.textContent = "Signing…";
+        const defaultError = "Could not sign the draft.";
+
+        try {
+            const response = await fetch(`/case/${CASE_ID}/report/sign`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json", "X-CSRFToken": $("#csrf_token").val() },
+                body: JSON.stringify({ markdown })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (revision !== draftRevision) return;
+            if (response.ok && data.signature) {
+                editedSignature = data;
+            } else {
+                message_list.value.push({ message: data.message || defaultError, toast_class: "danger-subtle" });
+            }
+        } catch {
+            if (revision === draftRevision) {
+                message_list.value.push({ message: defaultError, toast_class: "danger-subtle" });
+            }
+        } finally {
+            this.disabled = false;
+            this.innerHTML = originalLabel;
+            update_signature_display();
+        }
+    });
+
+    toggleEditor.addEventListener("click", async function () {
+        const openingEditor = reportEditor.classList.contains("d-none");
+        show_markdown_editor(openingEditor);
+        if (!openingEditor) {
+            toggleEditor.disabled = true;
+            try {
+                await render_report(report_markdown(), reportPreview);
+            } finally {
+                toggleEditor.disabled = false;
+            }
         }
     });
 
     document.getElementById("btn-copy").addEventListener("click", function () {
-        const text = rawMarkdown
+        const text = report_markdown()
         if (!text) return
         const set_copied = () => {
             this.innerHTML = '<i class="fa-solid fa-check me-1"></i>Copied';
@@ -353,8 +427,9 @@
         }
     });
 
-    document.getElementById("btn-create-misp-object").addEventListener("click", async function () {
-        if (!rawMarkdown) return;
+    document.getElementById("btn-create-misp-object")?.addEventListener("click", async function () {
+        const markdown = report_markdown();
+        if (!markdown.trim()) return;
         const btn = this;
         const original_html = btn.innerHTML;
         btn.disabled = true;
@@ -372,7 +447,7 @@
             "attributes": [
                 { "object_relation": "case-number", "type": "text", "value": String(CASE_ID) },
                 { "object_relation": "link",        "type": "link", "value": case_link },
-                { "object_relation": "summary",     "type": "text", "value": rawMarkdown },
+                { "object_relation": "summary",     "type": "text", "value": markdown },
                 { "object_relation": "title",       "type": "text", "value": case_title },
                 { "object_relation": "type",        "type": "text", "value": "Case" }
             ]
@@ -407,107 +482,109 @@
         }
     });
 
-    document.getElementById("btn-download-pdf").addEventListener("click", function () {
-        if (!rawMarkdown) return;
-        const el = document.getElementById("report-rendered");
-        const btn = this;
-
-        // Remove scroll constraints so html2canvas captures the full content
-        const prevMaxHeight = el.style.maxHeight;
-        const prevOverflow  = el.style.overflowY;
-        el.style.maxHeight = 'none';
-        el.style.overflowY = 'visible';
-
+    async function create_report_pdf(markdown, filename) {
+        const margin = 12;
         const opt = {
-            margin:      [12, 12, 12, 12],
-            filename:    `case-${CASE_ID}-report.pdf`,
-            image:       { type: 'jpeg', quality: 0.98 },
-            html2canvas: { scale: 2, useCORS: true, logging: false, scrollY: 0 },
-            jsPDF:       { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        };
-
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Generating…';
-        html2pdf().set(opt).from(el).save().then(() => {
-            el.style.maxHeight = prevMaxHeight;
-            el.style.overflowY  = prevOverflow;
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-file-pdf me-1"></i>Download as PDF';
-        }).catch(() => {
-            el.style.maxHeight = prevMaxHeight;
-            el.style.overflowY  = prevOverflow;
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-file-pdf me-1"></i>Download as PDF';
-            message_list.value.push({ message: 'An error occurred while generating the PDF.', toast_class: 'danger-subtle' });
-        });
-    });
-
-    document.getElementById("btn-attach-pdf").addEventListener("click", async function () {
-        if (!rawMarkdown) return;
-        const el = document.getElementById("report-rendered");
-        const btn = this;
-
-        const prevMaxHeight = el.style.maxHeight;
-        const prevOverflow  = el.style.overflowY;
-        el.style.maxHeight = 'none';
-        el.style.overflowY = 'visible';
-
-        const dateStr = new Date().toISOString().slice(0, 10);
-        const filename = `case-report-${dateStr}.pdf`;
-        const opt = {
-            margin:      [12, 12, 12, 12],
+            margin:      margin,
             filename:    filename,
             image:       { type: 'jpeg', quality: 0.98 },
             html2canvas: { scale: 2, useCORS: true, logging: false, scrollY: 0 },
             jsPDF:       { unit: 'mm', format: 'a4', orientation: 'portrait' }
         };
+        // Render at A4's printable width independently of the visible preview or editor.
+        const container = document.createElement('div');
+        container.className = 'report-pdf-container';
+        container.style.width = (210 - 2 * margin) + 'mm';
+        const rendered = document.createElement('div');
+        rendered.className = 'border rounded p-3 bg-white markdown-render report-markdown';
+        container.appendChild(rendered);
+        document.body.appendChild(container);
+        try {
+            await render_report(markdown, rendered);
+            // Reserve image space when the PDF renderer clones the report and reloads its images.
+            for (const image of rendered.querySelectorAll('img')) {
+                const { width, height } = image.getBoundingClientRect();
+                image.style.width = `${width}px`;
+                image.style.height = `${height}px`;
+            }
+            return await html2pdf().set(opt).from(rendered).output('blob');
+        } finally {
+            container.remove();
+        }
+    }
 
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Generating PDF…';
-        show_action_status("Generating PDF and attaching it to the case…", "info");
+    function download_report_file(blob, filename) {
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 0);
+    }
+
+    async function attach_report_pdf(pdf, filename, signature) {
+        const formData = new FormData();
+        formData.append('file', pdf, filename);
+        if (signature) {
+            const signatureFile = new Blob([signature], { type: 'application/pgp-signature' });
+            formData.append('sig_file', signatureFile, filename.replace('.pdf', '.md.sig'));
+        }
+
+        const response = await fetch(`/case/${CASE_ID}/report/attach_pdf`, {
+            method: 'POST',
+            headers: { 'X-CSRFToken': $("#csrf_token").val() },
+            body: formData
+        });
+        const data = await response.json().catch(() => ({}));
+        const message = data.message || (response.ok
+            ? 'Report attached to the case as PDF.' : 'Failed to attach the PDF to the case.');
+        return { message, success: response.ok };
+    }
+
+    pdfButtons.forEach(button => button.addEventListener("click", async function () {
+        const markdown = report_markdown();
+        if (!markdown.trim()) return;
+        const signature = report_signature_info()?.signature;
+        const attach = button.dataset.reportPdf === 'attach';
+        const date = new Date().toISOString().slice(0, 10);
+        const filename = attach ? `case-report-${date}.pdf` : `case-${CASE_ID}-report.pdf`;
+        const originalLabel = button.innerHTML;
+
+        pdfButtons.forEach(action => { action.disabled = true; });
+        button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Generating PDF…';
+        if (attach) show_action_status("Generating PDF and attaching it to the case…", "info");
 
         try {
-            const pdfBlob = await html2pdf().set(opt).from(el).output('blob');
-            el.style.maxHeight = prevMaxHeight;
-            el.style.overflowY  = prevOverflow;
-
-            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Attaching…';
-
-            const fd = new FormData();
-            fd.append('file', pdfBlob, filename);
-            if (rawSignature) {
-                const sigBlob = new Blob([rawSignature], { type: 'application/pgp-signature' });
-                fd.append('sig_file', sigBlob, filename.replace('.pdf', '.md.sig'));
+            const pdf = await create_report_pdf(markdown, filename);
+            if (attach) {
+                button.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status"></span>Attaching…';
+                const { message, success } = await attach_report_pdf(pdf, filename, signature);
+                message_list.value.push({ message, toast_class: success ? 'success-subtle' : 'danger-subtle' });
+                show_action_status(message, success ? "success" : "danger");
+            } else {
+                download_report_file(pdf, filename);
             }
-
-            const res = await fetch(`/case/${CASE_ID}/report/attach_pdf`, {
-                method: 'POST',
-                headers: { 'X-CSRFToken': $("#csrf_token").val() },
-                body: fd
-            });
-            const data = await res.json();
-            message_list.value.push({ message: data.message, toast_class: data.toast_class || (res.ok ? 'success-subtle' : 'danger-subtle') });
-            show_action_status(data.message || (res.ok ? "Report attached to the case as PDF." : "Failed to attach the PDF to the case."), res.ok ? "success" : "danger");
-        } catch (e) {
-            el.style.maxHeight = prevMaxHeight;
-            el.style.overflowY  = prevOverflow;
-            const msg = 'An error occurred while generating or attaching the PDF.';
-            message_list.value.push({ message: msg, toast_class: 'danger-subtle' });
-            show_action_status(msg, "danger");
+        } catch {
+            const message = attach ? 'An error occurred while generating or attaching the PDF.'
+                                   : 'An error occurred while generating the PDF.';
+            message_list.value.push({ message, toast_class: 'danger-subtle' });
+            if (attach) show_action_status(message, "danger");
         } finally {
-            btn.disabled = false;
-            btn.innerHTML = '<i class="fa-solid fa-paperclip me-1"></i>Attach to case as PDF';
+            button.innerHTML = originalLabel;
+            pdfButtons.forEach(action => { action.disabled = false; });
         }
+    }));
+
+    downloadMarkdownButton.addEventListener("click", function () {
+        if (!report_signature_info()?.signature) return;
+        const file = new Blob([report_markdown()], { type: 'text/markdown;charset=utf-8' });
+        download_report_file(file, `case-${CASE_ID}-report.md`);
     });
 
     document.getElementById("btn-download-sig").addEventListener("click", function () {
-        if (!rawSignature) return;
-        const blob = new Blob([rawSignature], { type: 'application/pgp-signature' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `case-${CASE_ID}-report.md.sig`;
-        a.click();
-        URL.revokeObjectURL(a.href);
+        const signature = report_signature_info()?.signature;
+        if (!signature) return;
+        const file = new Blob([signature], { type: 'application/pgp-signature' });
+        download_report_file(file, `case-${CASE_ID}-report.md.sig`);
     });
 </script>
 {% endblock %}

@@ -14,6 +14,7 @@ from ..utils.logger import flowintel_log
 from .form import CaseForm, CaseEditForm, RecurringForm
 from .CaseCore import CaseModel
 from . import common_core as CommonModel
+from . import note_image_core
 from . import tag_picker_core as TagPicker
 from .TaskCore import TaskModel
 
@@ -153,7 +154,7 @@ def edit_case(cid):
         return render_template("404.html")
     return redirect(f"/case/{cid}")
 
-@case_blueprint.route("/edit_tags/<cid>", methods=['GET','POST'])
+@case_blueprint.route("/edit_tags/<cid>", methods=['POST'])
 @login_required
 @editor_required
 def edit_case_tags(cid):
@@ -179,7 +180,7 @@ def edit_case_tags(cid):
         return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
-@case_blueprint.route("/<cid>/add_orgs", methods=['GET', 'POST'])
+@case_blueprint.route("/<cid>/add_orgs", methods=['POST'])
 @login_required
 @editor_required
 def add_orgs(cid):
@@ -205,7 +206,7 @@ def get_orgs():
     orgs = CommonModel.get_orgs()
     return [org.to_json() for org in orgs], 200
 
-@case_blueprint.route("/<cid>/change_owner", methods=['GET', 'POST'])
+@case_blueprint.route("/<cid>/change_owner", methods=['POST'])
 @login_required
 @editor_required
 def change_owner(cid):
@@ -351,7 +352,8 @@ def get_case_info(cid):
         present_in_case = CommonModel.get_present_in_case(cid, current_user)
 
         try:
-            files_list = [f.to_json() for f in case.files]
+            can_import = not current_user.read_only() and (present_in_case or current_user.is_admin())
+            files_list = note_image_core.listed_files_json(case.files, [case.notes] if can_import else [])
         except Exception:
             files_list = []
 
@@ -366,7 +368,7 @@ def get_case_info(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/complete_case", methods=['GET'])
+@case_blueprint.route("/<cid>/complete_case", methods=['POST'])
 @login_required
 @editor_required
 def complete_case(cid):
@@ -1124,7 +1126,7 @@ def link_candidates(cid):
     return candidates(case.id, current_user, request.args.get("q", "")), 200
 
 
-@case_blueprint.route("/<cid>/add_new_link", methods=['GET', 'POST'])
+@case_blueprint.route("/<cid>/add_new_link", methods=['POST'])
 @login_required
 @editor_required
 def add_new_link(cid):
@@ -1155,7 +1157,7 @@ def add_new_link(cid):
         return {"message": "Permission denied", "toast_class": "warning-subtle"}, 403
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
-@case_blueprint.route("/<cid>/remove_case_link/<clid>", methods=['GET'])
+@case_blueprint.route("/<cid>/remove_case_link/<clid>", methods=['POST'])
 @login_required
 @editor_required
 def remove_case_link(cid, clid):
@@ -1179,10 +1181,13 @@ def remove_case_link(cid, clid):
 @login_required
 def download_case_file(cid, fid):
     """Download a file from a case"""
+    file = File.query.get(fid)
+    retained = note_image_core.retained_image_download(file, 'case', cid, current_user)
+    if retained is not None:
+        return retained
     case = CommonModel.get_case(cid)
     if case:
         if CommonModel.get_present_in_case(cid, current_user) or current_user.is_admin():
-            file = File.query.get(fid)
             if file and file.case_id == int(cid):
                 flowintel_log("audit", 200, "File downloaded from case", User=current_user.email, CaseId=cid, FileId=fid, FileName=file.name)
                 return CaseModel.download_file(file)
@@ -1192,7 +1197,7 @@ def download_case_file(cid, fid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/delete_case_file/<fid>", methods=['GET'])
+@case_blueprint.route("/<cid>/delete_case_file/<fid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_case_file(cid, fid):
@@ -1214,4 +1219,4 @@ def delete_case_file(cid, fid):
   
 
 # Register route modules — must be imported after case_blueprint is defined
-from . import case_misp, case_modules, case_notes, case_rulezet, files_routes  # noqa: E402, F401
+from . import case_misp, case_modules, case_notes, case_rulezet, files_routes, note_images  # noqa: E402, F401

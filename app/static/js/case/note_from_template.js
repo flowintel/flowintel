@@ -1,3 +1,5 @@
+import { postWithCsrf } from '/static/js/csrf.js'
+import { postNoteExport } from '/static/js/case/note-export.js'
 import {display_toast} from '../toaster.js'
 import smart_render from '/static/js/components/smart-render.js'
 const { ref, onMounted, nextTick } = Vue
@@ -56,7 +58,7 @@ export default {
         }
 
         async function fetch_case_note_template() {
-            const res = await fetch('/case/'+props.cases_info.case.id+'/get_note_template')
+            const res = await postWithCsrf('/case/'+props.cases_info.case.id+'/get_note_template')
             if(await res.status == 200){
                 let loc = await res.json()
                 
@@ -471,12 +473,9 @@ export default {
             let compiled = Handlebars.compile(case_note_template.value.content)
 
             try {
-                const res = await fetch(
-                    '/case/' + props.cases_info.case.id + '/export_notes_template?type=' + type, {
-                        headers: { "X-CSRFToken": $("#csrf_token").val(), "Content-Type": "application/json" },
-                        method: "POST",
-                        body: JSON.stringify({ "content": compiled(loc) })
-                    }
+                const content = compiled(loc)
+                const res = await postNoteExport(
+                    '/case/' + props.cases_info.case.id + '/export_notes_template?type=' + type, content, { content },
                 )
 
                 const contentType = (res.headers.get("content-type") || "").toLowerCase()
@@ -510,7 +509,7 @@ export default {
         }
 
         async function remove_note_template() {
-            const res = await fetch("/case/"+props.cases_info.case.id+"/remove_note_template")
+            const res = await postWithCsrf("/case/"+props.cases_info.case.id+"/remove_note_template")
             if(res.status == 200){
                 case_note_template.value = {}
                 selected_note_template.value = {}

@@ -164,7 +164,7 @@ def edit_case(cid):
         return render_template("templating/edit_case_template.html", form=form, description=template.description)
     return render_template("404.html")
 
-@templating_blueprint.route("/case/edit_tags/<cid>", methods=['GET','POST'])
+@templating_blueprint.route("/case/edit_tags/<cid>", methods=['POST'])
 @login_required
 @template_editor_required
 def edit_case_tags(cid):
@@ -325,7 +325,7 @@ def add_connector(tid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/connectors/<ctid>/remove_connector", methods=['GET'])
+@templating_blueprint.route("/connectors/<ctid>/remove_connector", methods=['POST'])
 @login_required
 @template_editor_required
 def remove_connector(ctid):
@@ -451,7 +451,7 @@ def get_case_templates_using_task_template(tid):
     return {"message":"Template not found", "toast_class": "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/case/<cid>/remove_task/<tid>", methods=['GET'])
+@templating_blueprint.route("/case/<cid>/remove_task/<tid>", methods=['POST'])
 @login_required
 @template_editor_required
 def remove_task(cid, tid):
@@ -532,7 +532,7 @@ def modif_note_case(cid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/task/<tid>/create_note", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/create_note", methods=['POST'])
 @login_required
 @template_editor_required
 def task_create_note(tid):
@@ -542,7 +542,7 @@ def task_create_note(tid):
         return {"note": res_note.to_json(), "message": "Note created", "toast_class": "success-subtle"}, 200
     return {"message": "Error create note", "toast_class": "danger-subtle"}, 400
 
-@templating_blueprint.route("/task/<tid>/delete_note", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/delete_note", methods=['POST'])
 @login_required
 @template_editor_required
 def task_delete_note(tid):
@@ -629,7 +629,7 @@ def get_galaxies_task(tid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/case/<cid>/change_order/<tid>", methods=['GET', 'POST'])
+@templating_blueprint.route("/case/<cid>/change_order/<tid>", methods=['POST'])
 @login_required
 @template_editor_required
 def change_order(cid, tid):
@@ -780,7 +780,7 @@ def edit_subtask(tid, sid):
         return {"message": "Need to pass 'description", 'toast_class': "warning-subtle"}, 400
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
-@templating_blueprint.route("/task/<tid>/delete_subtask/<sid>", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/delete_subtask/<sid>", methods=['POST'])
 @login_required
 @template_editor_required
 def delete_subtask(tid, sid):
@@ -828,7 +828,7 @@ def edit_url_tool(tid, utid):
         return {"message": "Need to pass 'name", 'toast_class': "warning-subtle"}, 400
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
-@templating_blueprint.route("/task/<tid>/delete_url_tool/<utid>", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/delete_url_tool/<utid>", methods=['POST'])
 @login_required
 @template_editor_required
 def delete_url_tool(tid, utid):

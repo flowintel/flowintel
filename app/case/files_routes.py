@@ -1,7 +1,7 @@
 """Routes of the file manager (static/js/components/file_manager.js), for the files of a case
 (no task_id) or of a task (task_id in the query string / JSON body). Logic in files_core.py.
 
-Reading (tree, zip): a member of the case or an admin, as the existing download routes.
+Listing follows case visibility. ZIP downloads follow the individual file download permissions.
 Writing: an editor who is a member of the case or an admin; a restricted task (Requested /
 Rejected…) can only be changed by Admin, Case Admin or Queue Admin, as everywhere else.
 """
@@ -49,8 +49,19 @@ def _body():
 @login_required
 def files_tree(cid):
     try:
-        scope = _scope_for(cid, write=False)
-        return FilesCore.tree(scope), 200
+        scope = FilesCore.get_scope(cid, _task_id())
+        if not CommonModel.can_view_case(scope.case, current_user):
+            raise FilesCore.FilesError("Permission denied", 403)
+        can_download_case = current_user.is_admin() or CommonModel.get_present_in_case(scope.case.id, current_user)
+        can_download_tasks = can_download_case and not current_user.read_only()
+        can_import = can_download_tasks and (
+            not scope.task or not TaskModel.is_task_restricted(scope.task) or TaskModel.can_edit_requested_task(current_user)
+        )
+        return {
+            **FilesCore.tree(scope, include_note_usage=can_import),
+            "can_download_case": can_download_case,
+            "can_download_tasks": can_download_tasks,
+        }, 200
     except FilesCore.FilesError as e:
         return _err(e)
 
@@ -192,9 +203,12 @@ def files_zip(cid):
     """JSON: file_ids, folder_ids (both empty = everything), include_tasks (case scope), name."""
     try:
         scope = _scope_for(cid, write=False)
+        can_download_tasks = not current_user.read_only()
+        if scope.task and not can_download_tasks:
+            raise FilesCore.FilesError("Permission denied", 403)
         data = _body()
         response, count, total = FilesCore.build_zip(scope, data.get("file_ids") or [], data.get("folder_ids") or [],
-                                                     bool(data.get("include_tasks", True)), data.get("name"))
+                                                     can_download_tasks and bool(data.get("include_tasks", True)), data.get("name"))
         flowintel_log("audit", 200, "Files downloaded as zip", User=current_user.email, CaseId=cid, TaskId=scope.task.id if scope.task else None, FilesCount=count, TotalSize=total)
         return response
     except FilesCore.FilesError as e:

@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '../toaster.js'
 import TaskUrlTool from '../case/TaskComponent/TaskUrlTool.js'
 import { truncateText, getTextColor, mapIcon } from '/static/js/utils.js'
@@ -58,7 +59,7 @@ export default {
 
 		async function add_notes_task() {
 			// Create a new empty note in the task
-			const res = await fetch('/templating/task/' + props.template.id + '/create_note')
+			const res = await postWithCsrf('/templating/task/' + props.template.id + '/create_note')
 
 			if (await res.status == 200) {
 				let loc = await res.json()
@@ -75,7 +76,7 @@ export default {
 			})
 			if (!ok) return
 			// Delete a note of the task
-			const res = await fetch('/templating/task/' + template.id + '/delete_note?note_id=' + note_id)
+			const res = await postWithCsrf('/templating/task/' + template.id + '/delete_note?note_id=' + note_id)
 
 			if (await res.status == 200) {
 				props.template.notes.splice(key, 1);
@@ -131,7 +132,7 @@ export default {
 		}
 
 		async function remove_task(template, template_array) {
-			const res = await fetch("/templating/case/" + props.case_id + "/remove_task/" + template.id)
+			const res = await postWithCsrf("/templating/case/" + props.case_id + "/remove_task/" + template.id)
 			if (await res.status == 200) {
 				let index = template_array.indexOf(template)
 				if (index > -1)
@@ -252,7 +253,7 @@ export default {
 				message: 'Are you sure you want to delete this subtask? This cannot be undone.'
 			})
 			if (!ok) return
-			const res = await fetch('/templating/task/' + task.id + "/delete_subtask/" + subtask_id)
+			const res = await postWithCsrf('/templating/task/' + task.id + "/delete_subtask/" + subtask_id)
 
 			if (await res.status == 200) {
 				let loc_i

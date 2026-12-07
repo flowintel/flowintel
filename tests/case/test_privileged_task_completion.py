@@ -54,7 +54,7 @@ def finish(client, workflow, mode, key, destination=None, task_id=None):
     if mode == "api_complete":
         return client.get(f"/api/task/{tid}/complete", headers=headers)
     if mode == "browser_complete":
-        return client.get(f"/case/complete_task/{tid}")
+        return client.post(f"/case/complete_task/{tid}")
     if mode == "api_status":
         return client.post(f"/api/task/{tid}/change_status", headers=headers, json={"status_id": destination})
     return client.post(f"/case/{workflow['case']}/change_task_status/{tid}", json={"status": destination})
@@ -226,7 +226,7 @@ def test_task_reopening_cannot_revive_privileged_case(client, app, workflow, key
     login(client, app, key)
     assert client.get(f"/api/case/{workflow['case']}/complete",
                       headers={"X-API-KEY": key + "_api_key"}).status_code == 403
-    assert client.get(f"/case/{workflow['case']}/complete_case").status_code == 403
+    assert client.post(f"/case/{workflow['case']}/complete_case").status_code == 403
     for task_id in (workflow["task"], workflow["task_uuid"]):
         for mode in MODES:
             before = snapshot(app, workflow)

@@ -272,6 +272,25 @@ def test_system_settings_save_tool_timeout_to_existing_config(app, client, ident
         assert config.read_text() == f"{original}    CHATBOT_TOOL_TIMEOUT = {timeout}\n"
 
 
+def test_system_settings_renders_and_saves_mermaid_export(app, client, identities, tmp_path, monkeypatch):
+    with client.session_transaction() as session_data:
+        session_data["_user_id"] = identities["tokens"]["admin"]
+    monkeypatch.setitem(app.config, "ENABLE_MERMAID_EXPORT", True)
+    config = tmp_path / "conf" / "config.py"
+    config.parent.mkdir()
+    config.write_text("class Config():\n    ENABLE_MERMAID_EXPORT = True\n")
+    monkeypatch.setattr(SystemSettings, "Path", lambda path: tmp_path / "app" / "tools" / Path(path).name)
+
+    settings = client.get("/tools/system_settings")
+    assert settings.status_code == 200
+    assert b"enable_mermaid_export: true," in settings.data
+
+    result = client.post("/tools/system_settings/save", json={"key": "enable_mermaid_export", "value": False})
+    assert result.status_code == 200
+    assert app.config["ENABLE_MERMAID_EXPORT"] is False
+    assert "ENABLE_MERMAID_EXPORT = False" in config.read_text()
+
+
 @pytest.mark.parametrize("method,path", [
     ("GET", "/admin/users"), ("GET", "/case/1/delete"), ("POST", "/case/create"),
     ("GET", "https://attacker.invalid/case/all"), ("GET", "/case/%31"),

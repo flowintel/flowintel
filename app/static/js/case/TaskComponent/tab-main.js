@@ -1,4 +1,5 @@
 import { use_fold, fold_click } from '/static/js/components/fold.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast } from '/static/js/toaster.js'
 import { isStatusDropdownDisabled, getStatusDropdownTooltip, getAvailableStatuses, canEditRestrictedTask, getStatusHint, touchCaseLastModif, touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
 import { confirmDelete } from '/static/js/confirm.js'
@@ -10,6 +11,7 @@ import user_picker from '/static/js/components/user-picker.js'
 import tag_badge from '/static/js/components/tag-badge.js'
 export default {
 	delimiters: ['[[', ']]'],
+	emits: ['task-deleted'],
 	components: {
 		tag_badge,
 		subtask,
@@ -26,7 +28,7 @@ export default {
 		task_modules: Object,
 		open_closed: Object
 	},
-	setup(props) {
+	setup(props, { emit }) {
 		const is_module_loading = ref(false)
 
 		const availableStatuses = computed(() => {
@@ -183,7 +185,7 @@ export default {
 				if (loc_val == "flowintel") {
 					notify_user(user_id)
 				} else {
-					const res = await fetch("/case/" + props.task.case_id + "/task/" + props.task.id + "/call_module_task_no_instance?module=" + loc_val + "&user_id=" + user_id);
+					const res = await postWithCsrf("/case/" + props.task.case_id + "/task/" + props.task.id + "/call_module_task_no_instance?module=" + loc_val + "&user_id=" + user_id);
 					display_toast(res, true)
 				}
 				is_module_loading.value = false
@@ -197,6 +199,7 @@ export default {
 			})
 
 			if (await res.status == 200) {
+				const result = await res.clone().json()
 				touchCaseLastModif(props.cases_info)
 				if (task.completed) {
 					props.open_closed["closed"] -= 1
@@ -209,6 +212,7 @@ export default {
 					props.cases_info.tasks.splice(index, 1)
 
 				$("#modal-delete-task-" + task.id).modal("hide")
+				emit('task-deleted', result.deleted_file_ids)
 			}
 			await display_toast(res)
 		}

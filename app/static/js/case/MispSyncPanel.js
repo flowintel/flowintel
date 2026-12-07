@@ -1,8 +1,12 @@
 import { display_toast, create_message } from '../toaster.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { mispObjectIconClass, mispAttributeIconClass } from '/static/js/utils.js'
 const { ref, computed, watch, reactive } = Vue
 
 export const REPORT_TEMPLATE_UUID = '70a68471-df22-4e3f-aa1a-5a3be19f82df'
+const DISTRIBUTION_LABELS = [
+    'Your organisation only', 'This community only', 'Connected communities', 'All communities', 'Sharing group'
+]
 
 export default {
     delimiters: ['[[', ']]'],
@@ -41,6 +45,17 @@ export default {
         const is_submitting = ref(false)
         const is_importing_report = ref(false)
         const create_extended_event = ref(false)
+        const event_info = ref('Flowintel export')
+        const distribution = ref(0)
+        const sharing_group_id = ref(null)
+        const sharing_groups = ref([])
+        const sharing_groups_status = ref('')
+        const linked_event = ref(null)
+        const linked_event_status = ref('')
+        const is_new_event = computed(() => !props.instance?.identifier || create_extended_event.value)
+        const preview_url = computed(() => props.instance
+            ? `/case/${props.case_id}/connectors/${props.instance.case_task_instance_id}/misp_objects_preview`
+            : '')
 
         // Panels: 'objects' | 'case_tasks'
         const active_panel = ref('objects')
@@ -48,9 +63,23 @@ export default {
         const MAX_SYNC_BADGES = 2
 
         // Case & Task selection state
-        const case_fields = reactive({ title: true, description: false, notes: true, tags: false, clusters: false, files: false })
+        const case_fields = reactive({ title: false, description: false, notes: false, tags: false, clusters: false, files: false })
         const selected_tasks_map = ref({})
         const tasks = computed(() => (props.cases_info && props.cases_info.tasks) ? props.cases_info.tasks : [])
+        const selected_case_fields = computed(() => Object.keys(case_fields).filter(field => case_fields[field]))
+        const selected_tasks = computed(() => tasks.value.flatMap(task => {
+            const selection = selected_tasks_map.value[task.uuid]
+            return selection?.include ? [{
+                uuid: task.uuid, include_notes: selection.include_notes, include_resources: selection.include_resources
+            }] : []
+        }))
+        const send_ready = computed(() => {
+            if (is_new_event.value && (!event_info.value.trim() || (distribution.value === 4 && !sharing_group_id.value))) return false
+            if (!is_new_event.value && !linked_event.value) return false
+            return active_panel.value === 'case_tasks'
+                ? !!(selected_case_fields.value.length || selected_tasks.value.length)
+                : !!(selected_local_ids.value.length || selected_local_sa_ids.value.length)
+        })
         const filtered_local = computed(() => {
             let objs = local_objects.value
             const q = local_search.value.trim().toLowerCase()
@@ -114,17 +143,8 @@ export default {
             ).length
         })
 
-        const CASE_TASK_ONLY_MODULES = ['misp_event_task', 'misp_event_partial']
-
-        function is_module_available(key, mod) {
-            if ((props.direction === 'send' ? mod.type !== 'send_to' : mod.type !== 'receive_from') || mod.config?.connector !== 'misp') {
-                return false
-            }
-            if (props.direction !== 'send') return true
-            if (active_panel.value === 'case_tasks') {
-                return CASE_TASK_ONLY_MODULES.includes(key)
-            }
-            return !CASE_TASK_ONLY_MODULES.includes(key)
+        function is_receive_module(mod) {
+            return mod.type === 'receive_from' && mod.config?.connector === 'misp'
         }
 
         function syncListKey(prefix, id) {
@@ -203,7 +223,7 @@ export default {
             remote_objects.value = []
             remote_standalone_attrs.value = []
             try {
-                const res = await fetch('/case/' + props.case_id + '/connectors/' + props.instance.case_task_instance_id + '/misp_objects_preview')
+                const res = await fetch(preview_url.value)
                 if (res.status === 200) {
                     const loc = await res.json()
                     remote_objects.value = loc['objects'] || []
@@ -267,6 +287,45 @@ export default {
             return (baseUrl.endsWith('/') ? baseUrl : baseUrl + '/') + 'events/view/' + identifier
         })
 
+        watch([preview_url, () => props.instance?.identifier, () => props.can_use_connector, () => props.direction],
+            async ([url, identifier, canUse, direction], _previous, onCleanup) => {
+                linked_event.value = null
+                linked_event_status.value = ''
+                if (!url || !identifier || !canUse || direction !== 'send') return
+                const controller = new AbortController()
+                onCleanup(() => controller.abort())
+                linked_event_status.value = 'Loading linked event…'
+                try {
+                    const response = await fetch(url + '?metadata=1', { signal: controller.signal })
+                    if (response.ok) linked_event.value = (await response.json()).event
+                } catch (error) {
+                    if (error.name === 'AbortError') return
+                } finally {
+                    if (!controller.signal.aborted) {
+                        linked_event_status.value = linked_event.value ? '' : 'Could not load the linked MISP event.'
+                    }
+                }
+            }, { immediate: true })
+
+        watch([preview_url, distribution, is_new_event, () => props.can_use_connector, () => props.direction],
+            async ([url, scope, newEvent, canUse, direction], _previous, onCleanup) => {
+                sharing_group_id.value = null
+                sharing_groups.value = []
+                sharing_groups_status.value = ''
+                if (!url || scope !== 4 || !newEvent || !canUse || direction !== 'send') return
+                const controller = new AbortController()
+                onCleanup(() => controller.abort())
+                sharing_groups_status.value = 'Loading sharing groups…'
+                try {
+                    const response = await fetch(url + '?sharing_groups=1', { signal: controller.signal })
+                    if (!response.ok) throw new Error('Sharing group lookup failed')
+                    sharing_groups.value = (await response.json()).sharing_groups
+                    sharing_groups_status.value = sharing_groups.value.length ? '' : 'No sharing groups available.'
+                } catch (error) {
+                    if (error.name !== 'AbortError') sharing_groups_status.value = 'Could not load sharing groups.'
+                }
+            })
+
         async function on_show() {
             module_name.value = ''
             module_desc.value = ''
@@ -282,16 +341,17 @@ export default {
             remote_standalone_attrs.value = []
             show_unsynced_only.value = false
             create_extended_event.value = false
+            event_info.value = 'Flowintel export'
+            distribution.value = 0
+            for (const field of Object.keys(case_fields)) case_fields[field] = false
             Object.keys(expanded_sync_lists).forEach(key => { delete expanded_sync_lists[key] })
             if (props.direction !== 'send') {
                 active_panel.value = 'objects'
             }
-            // Default to a module matching the selected direction and panel.
-            module_name.value = props.direction === 'receive' ? 'receive_misp_object' : (active_panel.value === 'objects' ? 'misp_object_event' : '')
-            // initialize selected_tasks_map from provided case tasks
+            module_name.value = props.direction === 'receive' ? 'receive_misp_object' : ''
             selected_tasks_map.value = {}
             for (const t of tasks.value) {
-                selected_tasks_map.value[t.uuid] = { include: false, include_notes: true, include_resources: true }
+                selected_tasks_map.value[t.uuid] = { include: false, include_notes: false, include_resources: true }
             }
             await load_local_objects()
         }
@@ -305,85 +365,48 @@ export default {
                 create_message("This connector is view only for you in this case", "warning-subtle")
                 return
             }
-            if (!module_name.value) {
-                create_message("Select a module first", "warning-subtle")
-                return
-            }
-
-            // If user is on Case & Task panel, submit a payload with selected fields/tasks
-            if (active_panel.value === 'case_tasks') {
-                await submit_case_tasks()
-                return
-            }
-
-            is_submitting.value = true
+            const sending = props.direction === 'send'
+            if ((sending && !send_ready.value) || (!sending && !module_name.value) || is_submitting.value) return
             const url = '/case/' + props.case_id + '/call_module_case'
             const body = {
                 module: module_name.value,
                 case_task_instance_id: props.instance.case_task_instance_id
             }
-            if (props.direction === 'send') {
+            if (sending) {
                 body.create_extended_event = create_extended_event.value
-            }
-            if (props.direction === 'send' && module_name.value === 'misp_object_event') {
-                body.selected_objects = selected_local_ids.value
-                body.selected_standalone_attrs = selected_local_sa_ids.value
-            }
-            if (props.direction === 'receive' && module_name.value === 'receive_misp_object') {
+                if (is_new_event.value) {
+                    body.event_info = event_info.value.trim()
+                    body.distribution = distribution.value
+                    if (distribution.value === 4) body.sharing_group_id = sharing_group_id.value
+                } else {
+                    body.update_existing_only = true
+                }
+                if (active_panel.value === 'case_tasks') {
+                    body.module = 'misp_event_partial'
+                    body.selected_case_fields = selected_case_fields.value
+                    body.selected_tasks = selected_tasks.value
+                } else {
+                    body.module = 'misp_object_event'
+                    body.selected_objects = selected_local_ids.value
+                    body.selected_standalone_attrs = selected_local_sa_ids.value
+                }
+            } else if (module_name.value === 'receive_misp_object') {
                 body.selected_objects = selected_remote_uuids.value
                 body.selected_standalone_attrs = selected_remote_sa_uuids.value
             }
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'X-CSRFToken': $('#csrf_token').val(), 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            })
-            is_submitting.value = false
-            if (res.status === 200) {
-                emit('sync_done', { direction: props.direction, instance: props.instance })
-                emit('close')
-            }
-            display_toast(res)
-        }
-
-        async function submit_case_tasks() {
-            if (send_blocked.value) return
-            if (!props.can_use_connector) {
-                create_message("This connector is view only for you in this case", "warning-subtle")
-                return
-            }
             is_submitting.value = true
-            const url = '/case/' + props.case_id + '/call_module_case'
-            const body = {
-                module: module_name.value,
-                case_task_instance_id: props.instance.case_task_instance_id,
-                create_extended_event: create_extended_event.value,
-                selected_case_fields: [],
-                selected_tasks: []
-            }
-
-            for (const k of Object.keys(case_fields)) {
-                if (case_fields[k]) body.selected_case_fields.push(k)
-            }
-
-            for (const t of tasks.value) {
-                const sel = selected_tasks_map.value[t.uuid]
-                if (sel && sel.include) {
-                    body.selected_tasks.push({ uuid: t.uuid, include_notes: !!sel.include_notes, include_resources: !!sel.include_resources })
+            try {
+                const res = await postWithCsrf(url, body)
+                if (res.ok) {
+                    emit('sync_done', { direction: props.direction, instance: props.instance })
+                    emit('close')
                 }
+                display_toast(res)
+            } catch {
+                create_message("Could not complete the MISP sync.", "danger-subtle")
+            } finally {
+                is_submitting.value = false
             }
-
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'X-CSRFToken': $('#csrf_token').val(), 'Content-Type': 'application/json' },
-                body: JSON.stringify(body)
-            })
-            is_submitting.value = false
-            if (res.status === 200) {
-                emit('sync_done', { direction: props.direction, instance: props.instance })
-                emit('close')
-            }
-            display_toast(res)
         }
 
         async function import_event_report() {
@@ -405,7 +428,7 @@ export default {
         watch(tasks, (nt) => {
             if (!selected_tasks_map.value) selected_tasks_map.value = {}
             for (const t of nt || []) {
-                if (!selected_tasks_map.value[t.uuid]) selected_tasks_map.value[t.uuid] = { include: false, include_notes: true, include_resources: true }
+                if (!selected_tasks_map.value[t.uuid]) selected_tasks_map.value[t.uuid] = { include: false, include_notes: false, include_resources: true }
             }
         }, { immediate: true })
 
@@ -415,11 +438,14 @@ export default {
             remote_objects, remote_standalone_attrs, remote_search, remote_type_filter, selected_remote_uuids, selected_remote_sa_uuids, is_loading_remote,
             module_name, module_desc, is_submitting, is_importing_report,
             create_extended_event, current_event_url,
+            event_info, distribution, distribution_labels: DISTRIBUTION_LABELS, sharing_group_id, sharing_groups,
+            sharing_groups_status, linked_event, linked_event_status, is_new_event, send_ready,
+            selected_case_fields, selected_tasks,
             filtered_local, filtered_remote, local_type_options, remote_type_options,
             show_unsynced_only,
             load_remote_objects, toggle_local_all, toggle_local_sa_all, toggle_remote_all, toggle_remote_sa_all,
             submit, import_event_report, on_show, on_module_change, is_synced_locally,
-            is_module_available,
+            is_receive_module,
             // new panel state
             active_panel, case_fields, selected_tasks_map, tasks, selected_report_count,
             syncListKey, visibleSyncInstances, hiddenSyncCount, toggleSyncList,
@@ -436,15 +462,50 @@ export default {
             </div>
         </div>
 
+        <div v-if="direction === 'send' && can_use_connector" class="border rounded p-3 mb-3">
+            <div class="fw-semibold">Send to [[ instance.details.name ]]</div>
+            <div v-if="instance.identifier" class="form-check mt-2">
+                <input id="misp-extend-event" class="form-check-input" type="checkbox" v-model="create_extended_event">
+                <label for="misp-extend-event" class="form-check-label">Create an extended event from the linked event</label>
+            </div>
+            <div v-if="is_new_event" class="row g-2 mt-1">
+                <div class="col-md-6">
+                    <label class="form-label" for="misp-export-info">MISP event Info</label>
+                    <input id="misp-export-info" v-model="event_info" class="form-control form-control-sm" type="text" maxlength="255" required>
+                </div>
+                <div class="col-md-6">
+                    <label class="form-label" for="misp-export-distribution">Distribution</label>
+                    <select id="misp-export-distribution" v-model="distribution" class="form-select form-select-sm">
+                        <option v-for="(label, value) in distribution_labels" :key="value" :value="value">[[ label ]]</option>
+                    </select>
+                </div>
+                <div v-if="distribution === 4" class="col-md-6">
+                    <label class="form-label" for="misp-export-sharing-group">Sharing group</label>
+                    <select id="misp-export-sharing-group" v-model="sharing_group_id" class="form-select form-select-sm"
+                            :disabled="!sharing_groups.length">
+                        <option :value="null" disabled>Choose a sharing group</option>
+                        <option v-for="group in sharing_groups" :key="group.id" :value="group.id">[[ group.name ]]</option>
+                    </select>
+                    <div v-if="sharing_groups_status" class="form-text" role="status">[[ sharing_groups_status ]]</div>
+                </div>
+            </div>
+            <div v-else-if="linked_event" class="small mt-2">
+                <div>Event Info: <a :href="current_event_url" target="_blank" rel="noopener">[[ linked_event.info ]]</a></div>
+                <div>Distribution: [[ distribution_labels[linked_event.distribution] || 'Unknown' ]]
+                    <template v-if="Number(linked_event.distribution) === 4 && linked_event.sharing_group_id"> (#[[ linked_event.sharing_group_id ]])</template>
+                </div>
+            </div>
+            <div v-else class="small text-muted mt-2" role="status">[[ linked_event_status ]]</div>
+        </div>
+
         <template v-if="active_panel === 'objects'">
-            <!-- Module selector -->
-            <div class="row mb-3">
+            <div v-if="direction === 'receive'" class="row mb-3">
                 <div class="col-md-5">
                     <label class="form-label fw-semibold mb-1">Module</label>
                     <select class="form-select form-select-sm" v-model="module_name" @change="on_module_change">
                         <option value="">-- select module --</option>
                         <template v-for="(mod, key) in modules">
-                            <option v-if="is_module_available(key, mod)" :value="key">[[ key ]]</option>
+                            <option v-if="is_receive_module(mod)" :value="key">[[ key ]]</option>
                         </template>
                     </select>
                 </div>
@@ -454,7 +515,7 @@ export default {
             </div>
 
             <!-- Two-column object panels -->
-            <div v-if="direction === 'send' && (module_name === 'misp_object_event' || module_name === 'misp_event') && selected_report_count > 0"
+            <div v-if="direction === 'send' && selected_report_count > 0"
                     class="alert alert-info py-2 px-3 mb-3 d-flex align-items-center">
                 <i class="fa-solid fa-circle-info me-2"></i>
                 <span>
@@ -462,18 +523,6 @@ export default {
                     use[[ selected_report_count === 1 ? 's' : '' ]] the MISP <strong>report</strong> template and
                     will also be created as a MISP Event Report on the event.
                 </span>
-            </div>
-
-            <div v-if="direction === 'send' && instance?.identifier" class="mb-3">
-                <div class="form-check">
-                <input class="form-check-input" type="checkbox" :id="'extend-event-'+instance.case_task_instance_id" v-model="create_extended_event">
-                <label class="form-check-label" :for="'extend-event-'+instance.case_task_instance_id">
-                    Create an extended event from the current MISP event
-                </label>
-                <div class="form-text">
-                    Uses the current connector identifier as the base event, creates a new extended event, then updates this connector to the new event UUID.
-                </div>
-                </div>
             </div>
 
             <div class="row g-3">
@@ -707,7 +756,7 @@ export default {
                         </template>
                     </div>
                     <button type="button" class="btn btn-secondary" @click="$emit('close')">Cancel</button>
-                    <button type="button" class="btn btn-primary" :disabled="is_submitting || !can_use_connector || send_blocked" @click="submit()">
+                    <button type="button" class="btn btn-primary" :disabled="is_submitting || !can_use_connector || send_blocked || (direction === 'send' && !send_ready)" @click="submit()">
                         <span v-if="is_submitting" class="spinner-border spinner-border-sm me-1" style="width:0.75rem;height:0.75rem;"></span>
                         [[ direction === 'send' ? 'Send to MISP' : 'Receive from MISP' ]]
                     </button>
@@ -757,38 +806,13 @@ export default {
                 </div>
             </div>
 
-            <!-- Module selector for Case/Task -->
-            <div class="row mb-3 mt-3">
-                <div class="col-md-5">
-                    <label class="form-label fw-semibold mb-1">Module</label>
-                    <select class="form-select form-select-sm" v-model="module_name" @change="on_module_change">
-                        <option value="">-- select module --</option>
-                        <template v-for="(mod, key) in modules">
-                            <option v-if="is_module_available(key, mod)" :value="key">[[ key ]]</option>
-                        </template>
-                    </select>
-                </div>
-                <div class="col-md-7 text-muted small" v-if="module_desc" style="padding-top:1.75rem;">
-                    [[ module_desc ]]
-                </div>
-            </div>
-
-            <div v-if="instance?.identifier" class="mb-3">
-                <div class="form-check">
-                <input class="form-check-input" type="checkbox" :id="'extend-event-case-task-'+instance.case_task_instance_id" v-model="create_extended_event">
-                <label class="form-check-label" :for="'extend-event-case-task-'+instance.case_task_instance_id">
-                    Create an extended event from the current MISP event
-                </label>
-                <div class="form-text">
-                    Uses the current connector identifier as the base event, creates a new extended event, then updates this connector to the new event UUID.
-                </div>
-                </div>
-            </div>
-
             <div class="d-flex align-items-center justify-content-end gap-2 mt-3 pt-2 border-top">
-                <div class="text-muted small me-auto">Prepare a selective export of case and tasks</div>
+                <div class="text-muted small me-auto">
+                    [[ selected_case_fields.length ]] case field(s) and [[ selected_tasks.length ]] task(s) selected
+                    <div v-if="case_fields.notes || selected_tasks.some(task => task.include_notes)">Note variables are sent as written.</div>
+                </div>
                 <button type="button" class="btn btn-secondary" @click="$emit('close')">Cancel</button>
-                <button type="button" class="btn btn-primary" :disabled="is_submitting || !module_name || !can_use_connector || send_blocked" @click="submit()">
+                <button type="button" class="btn btn-primary" :disabled="is_submitting || !send_ready || !can_use_connector || send_blocked" @click="submit()">
                     <span v-if="is_submitting" class="spinner-border spinner-border-sm me-1" style="width:0.75rem;height:0.75rem;"></span>
                     Send to MISP
                 </button>

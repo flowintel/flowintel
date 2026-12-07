@@ -1,6 +1,7 @@
 import list_pager, { use_pager } from '/static/js/components/list_pager.js'
 import { use_fold, fold_click } from '/static/js/components/fold.js'
 import empty_state from '/static/js/components/empty_state.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
 import { mispObjectIconClass, mispAttributeIconClass } from '/static/js/utils.js'
@@ -112,7 +113,7 @@ export default {
         }
 
         async function unlink_misp_object(obj) {
-            const res = await fetch('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_object/' + obj.id)
+            const res = await postWithCsrf('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_object/' + obj.id)
             if (res.status === 200) {
                 const idx = props.task.misp_object_links.findIndex(l => l.misp_object_id === obj.id)
                 if (idx > -1) props.task.misp_object_links.splice(idx, 1)
@@ -125,7 +126,7 @@ export default {
         }
 
         async function unlink_misp_attribute(attr) {
-            const res = await fetch('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_attribute/' + attr.id)
+            const res = await postWithCsrf('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_attribute/' + attr.id)
             if (res.status === 200) {
                 const idx = props.task.misp_attribute_links.findIndex(l => l.misp_attribute_id === attr.id)
                 if (idx > -1) props.task.misp_attribute_links.splice(idx, 1)

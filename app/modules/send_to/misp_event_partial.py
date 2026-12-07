@@ -1,118 +1,69 @@
 from . import misp_event
 
+
+CASE_FIELDS = frozenset({
+    "title", "description", "notes", "tags", "clusters", "files", "objects", "standalone_attributes",
+})
+COLLECTION_FIELDS = ("tags", "clusters", "files", "objects", "standalone_attributes")
+TASK_OPTIONS = ("include_notes", "include_resources", "include_description")
+
 module_config = {
     "connector": "misp",
     "case_task": "case",
-    "description": "Send a selected subset of case and tasks information to MISP; payload must contain 'selected_case_fields' and/or 'selected_tasks'."
+    "description": "Send selected case fields and tasks to MISP.",
 }
 
 
-def _safe_get(src, key, default=''):
-    return src.get(key, default) if isinstance(src, dict) else default
-
-
 def handler(instance, case, user, case_model=None, db_session=None, payload=None):
-    """Create a filtered case according to payload and delegate to misp_event.handler.
+    """Build the case export from an allowlist before delegating to the MISP writer."""
+    payload = payload or {}
+    fields = payload.get("selected_case_fields", [])
+    tasks = payload.get("selected_tasks", [])
+    if not isinstance(fields, list) or any(not isinstance(field, str) or field not in CASE_FIELDS for field in fields):
+        return {"message": "Invalid case field selection"}
+    if not isinstance(tasks, list):
+        return {"message": "Invalid task selection"}
+    if not fields and not tasks:
+        return {"message": "Select at least one case field or task to send"}
 
-    Payload format (examples):
-      {
-        "selected_case_fields": ["notes","tags","clusters","files","objects","standalone_attributes"],
-        "selected_tasks": [ {"uuid": "...", "include_notes": true, "include_resources": false }, ... ]
-      }
-    If payload is empty or contains no selections, fallback to full misp_event handler.
-    """
-    # Fallback to full export when no selection provided
-    if not payload:
-        return misp_event.handler(instance, case, user, case_model=case_model, db_session=db_session)
+    filtered = {field: case.get(field) for field in ("id", "uuid")}
+    for field in ("title", "description", "notes"):
+        if field in fields:
+            filtered[field] = case.get(field)
+    for field in COLLECTION_FIELDS:
+        filtered[field] = case.get(field, []) if field in fields else []
 
-    scf = payload.get('selected_case_fields', []) or []
-    st = payload.get('selected_tasks', []) or []
-    if not scf and not st:
-        return misp_event.handler(instance, case, user, case_model=case_model, db_session=db_session)
+    tasks_by_uuid = {task["uuid"]: task for task in case.get("tasks", [])}
+    filtered["tasks"] = []
+    selected_uuids = set()
+    for selection in tasks:
+        if not isinstance(selection, dict):
+            return {"message": "Invalid task selection"}
+        task_uuid = selection.get("uuid")
+        if (
+            not isinstance(task_uuid, str)
+            or task_uuid not in tasks_by_uuid
+            or task_uuid in selected_uuids
+            or any(option in selection and type(selection[option]) is not bool for option in TASK_OPTIONS)
+        ):
+            return {"message": "Invalid task selection"}
+        selected_uuids.add(task_uuid)
+        task = tasks_by_uuid[task_uuid]
+        filtered_task = {
+            field: task.get(field)
+            for field in ("id", "uuid", "title", "creation_date", "deadline", "finish_date", "status")
+        }
+        filtered_task["tags"] = task.get("tags", [])
+        if selection.get("include_description", True):
+            filtered_task["description"] = task.get("description")
+        filtered_task["notes"] = task.get("notes", []) if selection.get("include_notes") else []
+        for field in ("urls_tools", "external_references", "files", "subtasks"):
+            filtered_task[field] = task.get(field, []) if selection.get("include_resources") else []
+        filtered["tasks"].append(filtered_task)
 
-    # Build filtered case
-    filtered = {}
-    # Minimal required metadata
-    filtered['id'] = case.get('id')
-    filtered['uuid'] = case.get('uuid')
-    filtered['title'] = _safe_get(case, 'title', '')
-    filtered['org_name'] = case.get('org_name')
-    filtered['org_uuid'] = case.get('org_uuid')
-    filtered['status_id'] = case.get('status_id')
-    filtered['status'] = case.get('status')
-
-    # Case-level fields selection
-    if 'notes' in scf:
-        filtered['notes'] = case.get('notes', '')
-    else:
-        filtered['notes'] = ''
-
-    if 'tags' in scf:
-        filtered['tags'] = case.get('tags', [])
-    else:
-        filtered['tags'] = []
-
-    if 'clusters' in scf:
-        filtered['clusters'] = case.get('clusters', [])
-    else:
-        filtered['clusters'] = []
-
-    if 'objects' in scf:
-        filtered['objects'] = case.get('objects', [])
-    else:
-        filtered['objects'] = []
-
-    if 'standalone_attributes' in scf:
-        filtered['standalone_attributes'] = case.get('standalone_attributes', [])
-    else:
-        filtered['standalone_attributes'] = []
-
-    if 'files' in scf:
-        filtered['files'] = case.get('files', [])
-    else:
-        filtered['files'] = []
-
-    # Build filtered tasks
-    filtered_tasks = []
-    tasks_by_uuid = {t.get('uuid'): t for t in case.get('tasks', [])}
-    for sel in st:
-        tuuid = sel.get('uuid')
-        task = tasks_by_uuid.get(tuuid)
-        if not task:
-            continue
-        ft = {}
-        ft['id'] = task.get('id')
-        ft['uuid'] = task.get('uuid')
-        ft['title'] = _safe_get(task, 'title', '')
-        ft['description'] = task.get('description', '') if sel.get('include_description', True) else ''
-        ft['creation_date'] = task.get('creation_date')
-        ft['deadline'] = task.get('deadline')
-        ft['finish_date'] = task.get('finish_date')
-        ft['status'] = task.get('status')
-        ft['tags'] = task.get('tags', [])
-        # Notes
-        if sel.get('include_notes'):
-            ft['notes'] = task.get('notes', [])
-        else:
-            ft['notes'] = []
-        # Resources / urls_tools
-        if sel.get('include_resources'):
-            ft['urls_tools'] = task.get('urls_tools', [])
-        else:
-            ft['urls_tools'] = []
-        # files and subtasks
-        ft['files'] = task.get('files', [])
-        ft['subtasks'] = task.get('subtasks', [])
-        filtered_tasks.append(ft)
-
-    filtered['tasks'] = filtered_tasks
-
-    # Ensure case object list and standalone attributes exist in expected keys
-    filtered['objects'] = filtered.get('objects', [])
-    filtered['standalone_attributes'] = filtered.get('standalone_attributes', [])
-
-    # Delegate to existing misp_event logic with filtered case
-    return misp_event.handler(instance, filtered, user, case_model=case_model, db_session=db_session)
+    return misp_event.handler(
+        instance, filtered, user, case_model=case_model, db_session=db_session, payload=payload, selective=True,
+    )
 
 
 def introspection():

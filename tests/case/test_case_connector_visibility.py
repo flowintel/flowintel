@@ -1,5 +1,6 @@
 import json
 import uuid
+from unittest.mock import Mock
 
 import pytest
 from flask import template_rendered
@@ -7,6 +8,7 @@ from flask.sessions import SecureCookieSessionInterface
 
 from app.case import common_core as CommonModel
 from app.case.CaseCore import CaseModel
+from app.connectors import connectors_core as ConnectorModel
 from app.db_class.db import (
     AnonymousUser, Case, Case_Connector_Instance, Case_Org, Connector, Connector_Instance,
     User, User_Connector_Instance, db,
@@ -219,6 +221,59 @@ def test_legacy_scope_fallback_matches_connector_catalog(client, app, connected_
     assert_metadata(response.json, data, expected_names("read"))
     listing = client.get(f"/api/connectors/{data['connector']}/instances", headers={"X-API-KEY": "read_api_key"})
     assert {item["id"] for item in listing.json["instances"]} == {item["id"] for item in response.json["connectors"]}
+
+
+@pytest.mark.parametrize("role", ["admin", "misp_editor"])
+def test_case_picker_links_legacy_global_instance_by_id(client, app, connected_case, role):
+    data = connected_case
+    with app.app_context():
+        db.session.get(Connector, data["connector"]).name = "MISP"
+        # A conflicting personal instance already has this name.
+        legacy = Connector_Instance(
+            connector_id=data["connector"], name="other-personal", sharing_scope="",
+            global_api_key="LEGACY-TEST-KEY", url="https://legacy.example.invalid",
+        )
+        db.session.add(legacy)
+        db.session.commit()
+        instance_id = legacy.id
+
+    login(client, app, role)
+    for url, headers in (("/case/get_connectors", {}), ("/api/case/get_connectors", {"X-API-KEY": role + "_api_key"})):
+        result = client.get(url, headers=headers)
+        assert result.status_code == 200
+        matching = next(item for item in result.json["connectors"]["MISP"] if item["id"] == instance_id)
+        assert matching["sharing_scope"] == "global"
+        assert matching["global_api_key"] is True
+
+    case_url = f"/case/{data['case']}"
+    response = client.post(f"{case_url}/add_connector", json={"connectors": [{"id": instance_id, "identifier": "42"}]})
+    assert response.status_code == 200
+    response = client.get(f"{case_url}/get_case_connectors")
+    linked = next(item for item in response.json["case_connectors"] if item["details"]["id"] == instance_id)
+    assert linked["is_misp_connector"] and linked["can_use_connector"]
+    assert linked["identifier"] == "42"
+
+
+def test_case_export_preview_uses_linked_connector_credentials(client, app, connected_case, monkeypatch):
+    data = connected_case
+    with app.app_context():
+        db.session.get(Connector, data["connector"]).name = "MISP"
+        link = Case_Connector_Instance.query.filter_by(
+            case_id=data["case"], instance_id=data["instances"]["global"]["id"],
+        ).one()
+        link_id = link.id
+        db.session.commit()
+    login(client, app, "misp_editor")
+
+    metadata = Mock(return_value=({"info": "Current event", "distribution": 2}, None))
+    groups = Mock(return_value=[{"id": 13, "name": "Partner organisations"}])
+    monkeypatch.setattr(ConnectorModel, "misp_get_event_metadata", metadata)
+    monkeypatch.setattr(ConnectorModel, "misp_get_sharing_groups", groups)
+    url = f"/case/{data['case']}/connectors/{link_id}/misp_objects_preview"
+
+    assert client.get(url + "?metadata=1").json == {"event": {"info": "Current event", "distribution": 2}}
+    assert client.get(url + "?sharing_groups=1").json == {"sharing_groups": groups.return_value}
+    assert metadata.call_args.args[1] == groups.call_args.args[1] == "DO-NOT-EXPOSE-GLOBAL-KEY"
 
 
 @pytest.mark.parametrize("key", ["editor", "misp_editor", "admin"])

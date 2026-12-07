@@ -280,8 +280,7 @@ class Config():
     # Set to false to keep Mermaid blocks as plain markdown/code in the UI.
     ENABLE_MERMAID = env_bool('ENABLE_MERMAID', default=True)
 
-    # Enable Mermaid rendering during server-side note exports (PDF/DOCX).
-    # Set to false to disable Mermaid Pandoc filters entirely.
+    # Include browser-rendered Mermaid diagrams in PDF and DOCX exports.
     ENABLE_MERMAID_EXPORT = env_bool('ENABLE_MERMAID_EXPORT', default=True)
 
     # =============================================================================

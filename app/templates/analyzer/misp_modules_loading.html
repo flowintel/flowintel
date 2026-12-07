@@ -20,6 +20,7 @@
 
 {% block script %}
     <script type="module">
+        import { postWithCsrf } from '/static/js/csrf.js'
         const { createApp, ref, onMounted, nextTick } = Vue
         import {display_toast, message_list, create_message} from '/static/js/toaster.js'
 
@@ -31,8 +32,12 @@
                 let last_registered = 0
 
                 function pollScan() {
-                    // Loop function to update the list of identified domains
-                    $.getJSON('/analyzer/misp-modules/loading_status/{{sid}}', function(data) {
+                    postWithCsrf('/analyzer/misp-modules/loading_status/{{sid}}').then(async res => {
+                        if (!res.ok) {
+                            await display_toast(res)
+                            return
+                        }
+                        const data = await res.json()
                         progress.value = Math.round((data['complete']/data['total'])*100)
                         status_site.value = 'Processed ' + data['complete'] + ' of ' + data['total']
                         if (data['remaining'] > 0) {

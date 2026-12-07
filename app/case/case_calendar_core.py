@@ -136,7 +136,8 @@ def get_case_calendar(case, include_sync=False):
 
     # Files
     task_ids = list(task_title)
-    files = File.query.filter((File.case_id == cid) | (File.task_id.in_(task_ids) if task_ids else False)).all()
+    files = File.query.filter((File.case_id == cid) | (File.task_id.in_(task_ids) if task_ids else False),
+                              File.is_listed).all()
     for f in files:
         fm = [("Type", f.file_type), ("Size", f"{f.file_size:,} bytes" if f.file_size else None), ("Uploaded", _fmt(f.upload_date)),
               ("Task", task_title.get(f.task_id) if f.task_id else "Case file")]
