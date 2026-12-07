@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast } from '/static/js/toaster.js'
 import tabMain from './TaskComponent/tab-main.js'
 import tabNote from './TaskComponent/tab-note.js'
@@ -17,6 +18,7 @@ import { url_set, url_get, url_list, url_list_toggle } from './url_state.js'
 const { ref, computed, nextTick } = Vue
 export default {
 	delimiters: ['[[', ']]'],
+	emits: ['note-files-deleted', 'task-deleted'],
 	props: {
 		cases_info: Object,
 		status_info: Object,
@@ -56,7 +58,7 @@ export default {
 
 		async function complete_task(task) {
 			// Complete a task
-			const res = await fetch('/case/complete_task/' + task.id)
+			const res = await postWithCsrf('/case/complete_task/' + task.id)
 			if (await res.status == 200) {
 				if (task.completed) {
 					props.open_closed["open"] += 1
@@ -118,7 +120,7 @@ export default {
 			})
 			if (!ok) return
 			// Remove current user from assignment to the task
-			const res = await fetch('/case/' + task.case_id + '/remove_assignment/' + task.id)
+			const res = await postWithCsrf('/case/' + task.case_id + '/remove_assignment/' + task.id)
 
 			if (await res.status == 200) {
 				touchTaskAndCaseLastModif(task, props.cases_info)
@@ -139,7 +141,7 @@ export default {
 
 		async function take_task(task, current_user) {
 			// Assign the task to the current user
-			const res = await fetch('/case/' + task.case_id + '/take_task/' + task.id)
+			const res = await postWithCsrf('/case/' + task.case_id + '/take_task/' + task.id)
 
 			if (await res.status == 200) {
 				touchTaskAndCaseLastModif(task, props.cases_info)
@@ -671,13 +673,14 @@ export default {
 					 :status_info="status_info" 
 					 :task="task"
 					 :task_modules="task_modules"
-					 :open_closed="open_closed">
+					 :open_closed="open_closed"
+					 @task-deleted="$emit('task-deleted', $event)">
 				</tabMain>
 			</template>
 
 			<template v-else-if="selected_tab == 'notes'">
-				<tabNote :cases_info="cases_info"
-					 :task="task">
+				<tabNote :cases_info="cases_info" :task="task"
+					 @note-files-deleted="$emit('note-files-deleted', $event)">
 				</tabNote>
 			</template>
 

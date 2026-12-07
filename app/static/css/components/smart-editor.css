@@ -471,6 +471,8 @@
 
 .se-md-preview p  { margin: .6em 0; }
 
+.se-md-preview img { max-width: 100%; height: auto; }
+
 .se-md-preview a {
     color: var(--brand);
     text-decoration: underline;

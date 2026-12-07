@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import {display_toast, create_message} from '../toaster.js'
 import { open_timeline_date_picker } from './timeline_date_picker.js'
 import { confirmDelete } from '/static/js/confirm.js'
@@ -283,7 +284,7 @@ export default {
                 message: 'Are you sure you want to delete this timeline event? This cannot be undone.'
             })
             if (!ok) return
-            const res = await fetch('/case/' + props.case_id + '/delete_timeline_event/' + ev_id)
+            const res = await postWithCsrf('/case/' + props.case_id + '/delete_timeline_event/' + ev_id)
             if (res.status === 200) {
                 touchCaseLastModif(props.cases_info)
                 await fetch_timeline_events()

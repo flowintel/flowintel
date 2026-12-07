@@ -36,6 +36,7 @@ from ..connectors import connectors_core as ConnectorModel
 from .CommonAbstract import CommonAbstract
 from .FilteringAbstract import FilteringAbstract
 from . import common_core as CommonModel
+from . import note_image_core
 from . TaskCore import TaskModel
 
 import conf.config_module as ConfigModule
@@ -384,11 +385,13 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         if not case:
             return False
 
+        published_images = note_image_core.case_note_image_ids(case)
         # Delete all tasks in the case (best-effort)
         for task in list(case.tasks):
             try:
                 TaskModel.delete_task(task.id, current_user, case_deleted=True)
             except Exception as e:
+                db.session.rollback()
                 flowintel_log("warn", 500, f"Error deleting task {getattr(task, 'id', None)} during case delete: {str(e)}", CaseId=case.id)
 
         # Remove history file (best-effort)
@@ -405,7 +408,6 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         Notification.query.filter_by(case_id=case.id).delete()
         Case_Tags.query.filter_by(case_id=case.id).delete()
         Case_Galaxy_Tags.query.filter_by(case_id=case.id).delete()
-        Case_Org.query.filter_by(case_id=case.id).delete()
         Case_Connector_Instance.query.filter_by(case_id=case.id).delete()
         Connector_Sync_Log.query.filter_by(case_id=case.id).delete()
         Case_Misp_Sync_Schedule.query.filter_by(case_id=case.id).delete()
@@ -433,14 +435,18 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         Misp_Attribute.query.filter_by(case_id=case.id).delete()
 
         Recurring_Notification.query.filter_by(case_id=case.id).delete()
-        Case_Note_Template_Model.query.filter_by(case_id=case.id).delete()
+        template_notes = Case_Note_Template_Model.query.filter_by(case_id=case.id)
+        note_images = set()
+        for (markdown,) in template_notes.with_entities(Case_Note_Template_Model.content).with_for_update():
+            note_images.update(note_image_core.note_image_ids(markdown, include_file_links=True))
+        template_notes.delete()
         Rulezet_Rule.query.filter_by(case_id=case.id).delete()
         Alert.query.filter_by(case_id=case.id).delete()
         Case_Timeline_Event_Link.query.filter_by(case_id=case.id).delete()
         Case_Timeline_Event.query.filter_by(case_id=case.id).delete()
 
         # Files: remove from disk and delete DB rows (best-effort)
-        for file in list(case.files):
+        for file in case.files.filter_by(is_note_image=False).all():
             file_path = os.path.join(FILE_FOLDER, file.uuid)
             try:
                 if os.path.isfile(file_path):
@@ -457,14 +463,28 @@ class CaseCore(CommonAbstract, FilteringAbstract):
 
         # Delete the case record
         try:
+            owner = note_image_core.lock_note_image_owner(case)
+            if owner is None:
+                db.session.rollback()
+                return False
+            image_files, notes = owner
+            organizations = Case_Org.query.filter_by(case_id=case.id)
+            org_ids = [org_id for (org_id,) in organizations.with_entities(Case_Org.org_id).with_for_update()]
+            for markdown in (case.notes, *notes):
+                published_images.update(note_image_core.note_image_ids(markdown))
+                note_images.update(note_image_core.note_image_ids(markdown, include_file_links=True))
+            note_images.update(note_image_core.retain_owner_note_images(
+                image_files, case, org_ids=org_ids, published_ids=published_images, deleting_case=True,
+            ))
+            organizations.delete()
             db.session.delete(case)
-            CommonModel.update_last_modif(case.id)
             db.session.commit()
         except Exception as e:
             db.session.rollback()
             flowintel_log("error", 500, f"Error deleting case {case.id}: {str(e)}")
             return False
 
+        note_image_core.delete_unreferenced_note_images(note_images, current_user)
         CommonModel.save_history(case.uuid, current_user, f"Case '{case.title}' deleted")
         return True
     
@@ -819,7 +839,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         case_loc["misp_icon"] = misp_icon
         # Include files metadata and object count for the case index
         try:
-            case_loc["files"] = [f.to_json() for f in case.files]
+            case_loc["files"] = [f.to_json() for f in case.files.filter(File.is_listed)]
         except Exception:
             case_loc["files"] = []
         # number of MISP objects in the case
@@ -901,6 +921,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             case_json["clusters"] = loc_clusters
 
             new_case = self.create_case(case_json, user)
+            note_image_core.lock_note_image_references(case.notes)
             new_case.notes = case.notes
             self.add_new_link({"case_id": [new_case.id]}, case.id, user)
 
@@ -1395,27 +1416,51 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         return loc_notes
 
 
-    def modify_note_core(self, cid, current_user, notes):
+    def modify_note_core(self, cid, current_user, notes, *, autosave=False, draft_image_digests=None, deleted_file_ids=None):
         """Modify notes of a case"""
         case = CommonModel.get_case(cid)
         if case:
+            image_ids = note_image_core.lock_note_image_references(notes)
+            if not note_image_core.lock_note_row(case):
+                db.session.rollback()
+                return False
+            removed_images = note_image_core.note_image_ids(case.notes, include_file_links=not notes) - image_ids
+            if autosave and removed_images:
+                db.session.rollback()
+                return False
+            case_id, case_uuid = case.id, case.uuid
             case.notes = notes
-            CommonModel.update_last_modif(cid)
+            case.last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
             db.session.commit()
-            CommonModel.save_history(case.uuid, current_user, f"Case's Notes modified")
+            deleted = note_image_core.delete_unreferenced_note_images(
+                removed_images, current_user,
+                draft_digests=draft_image_digests if not autosave else None,
+                draft_owner=(case_id, None),
+            )
+            if deleted_file_ids is not None:
+                deleted_file_ids.extend(deleted)
+            CommonModel.save_history(case_uuid, current_user, "Case's Notes modified")
             return True
         return False
     
-    def append_note_core(self, cid, current_user, notes):
+    def append_note_core(self, cid, current_user, notes, *, draft_image_digests=None):
         """Modify notes of a case"""
         case = CommonModel.get_case(cid)
         if case:
+            note_image_core.lock_note_image_references(notes)
+            if not note_image_core.lock_note_row(case):
+                db.session.rollback()
+                return False
             if case.notes:
                 case.notes += notes
             else:
                 case.notes = notes
             CommonModel.update_last_modif(cid)
             db.session.commit()
+            if draft_image_digests:
+                note_image_core.delete_unreferenced_note_images(
+                    set(), current_user, draft_digests=draft_image_digests, draft_owner=(case.id, None),
+                )
             CommonModel.save_history(case.uuid, current_user, f"Case's Notes modified")
             return True
         return False
@@ -1725,11 +1770,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             for instance in connector.instances:
                 if instance.read_only and res[module].get("type") != "receive_from":
                     continue
-                if (
-                    instance.sharing_scope == "global"
-                    or (instance.sharing_scope == "org" and current_user and instance.shared_org_id == current_user.org_id)
-                    or CommonModel.get_user_instance_both(user_id=user_id, instance_id=instance.id)
-                ):
+                if current_user and ConnectorModel.is_instance_visible_to_user(instance, current_user, admin_catalog_access=False):
                     loc_instance = instance.to_json()
                     identifier = CommonModel.get_case_connector_id(instance.id, case_id)
                     loc_instance["identifier"] = identifier.identifier if identifier else ""
@@ -1750,18 +1791,10 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             instance = None
             if "id" in connector:
                 instance = CommonModel.get_instance(connector["id"])
-            if not instance and "name" in connector:
+            elif "name" in connector:
                 instance = CommonModel.get_instance_by_name(connector["name"])
-            if not instance:
-                return False
-            if (
-                instance.sharing_scope == "org"
-                and instance.shared_org_id != current_user.org_id
-            ):
-                return False
-            if (
-                instance.sharing_scope == "personal"
-                and not CommonModel.get_user_instance_both(user_id=current_user.id, instance_id=instance.id)
+            if not instance or not ConnectorModel.is_instance_visible_to_user(
+                instance, current_user, admin_catalog_access=False
             ):
                 return False
             if (
@@ -1987,6 +2020,8 @@ class CaseCore(CommonAbstract, FilteringAbstract):
 
     def call_module_case(self, module, case_instance_id, loc_case, user, payload=None):
         """Run a module"""
+        if payload is not None and not isinstance(payload, dict):
+            return {"message": "Invalid MISP sync request"}
         case, case_instance, loc_instance, instance = self._build_case_sync_context(case_instance_id, loc_case, user)
         if not case:
             return instance
@@ -2012,35 +2047,42 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             return remote_change_result
 
         # Include file metadata for MISP export
-        case["files"] = [f.to_json() for f in loc_case.files]
+        case["files"] = [f.to_json() for f in loc_case.files.filter(File.is_listed)]
         for loc_task in case["tasks"]:
             task_obj = CommonModel.get_task(loc_task["id"])
             if task_obj:
-                loc_task["files"] = [f.to_json() for f in task_obj.files]
+                loc_task["files"] = [f.to_json() for f in task_obj.files.filter(File.is_listed)]
                 loc_task["subtasks"] = [s.to_json() for s in task_obj.subtasks]
             else:
                 loc_task["files"] = []
                 loc_task["subtasks"] = []
 
-        # Resolve @-variables inside notes before passing to module handlers
-        try:
-            case["notes"] = resolve_variables(case.get("notes", ""), case.get("id"), None, mark=False)
-        except Exception:
-            pass
-
-        for loc_task in case.get("tasks", []):
+        # Selective exports keep note variables literal because a reference can
+        # pull in deselected fields or content from other tasks and cases.
+        selective_case_export = module == "misp_event_partial" or (
+            module in {"misp_event", "misp_event_task"}
+            and payload
+            and {"selected_case_fields", "selected_tasks"} & payload.keys()
+        )
+        if not selective_case_export:
             try:
-                # resolve notes list if present (list of dicts from Note.download())
-                notes = loc_task.get("notes") or []
-                for n in notes:
-                    if n and isinstance(n, dict) and n.get("note"):
-                        try:
-                            n["note"] = resolve_variables(n.get("note", ""), case.get("id"), loc_task.get("id"), mark=False)
-                        except Exception:
-                            pass
-                loc_task["notes"] = notes
+                case["notes"] = resolve_variables(case.get("notes", ""), case.get("id"), None, mark=False)
             except Exception:
-                continue
+                pass
+
+            for loc_task in case.get("tasks", []):
+                try:
+                    # resolve notes list if present (list of dicts from Note.download())
+                    notes = loc_task.get("notes") or []
+                    for n in notes:
+                        if n and isinstance(n, dict) and n.get("note"):
+                            try:
+                                n["note"] = resolve_variables(n.get("note", ""), case.get("id"), loc_task.get("id"), mark=False)
+                            except Exception:
+                                pass
+                    loc_task["notes"] = notes
+                except Exception:
+                    continue
 
         #######
         # RUN #
@@ -2048,7 +2090,10 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         try:
             result = modules[module].handler(instance, case, user, case_model=self, db_session=db, payload=payload)
         except TypeError:
-            # fallback for handlers that don't accept a payload parameter
+            if module in {"misp_event", "misp_event_partial", "misp_event_task", "misp_object_event"}:
+                # Never retry a MISP export with its selection and distribution removed.
+                current_app.logger.exception("MISP export module %s failed", module)
+                return {"message": "MISP export failed"}
             result = modules[module].handler(instance, case, user, case_model=self, db_session=db)
 
         # Module returns None for success, or a dict.
@@ -3246,6 +3291,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
                 for par in note_template.params.get('list', []):
                     values[par] = ""
 
+            note_image_core.lock_note_image_references(note_template.content)
             c = Case_Note_Template_Model(
                 case_id=case_id,
                 note_template_id=note_template.id,
@@ -3276,6 +3322,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         case = CommonModel.get_case(case_id)
         c = self.get_case_note_template(case_id)
         if c:
+            note_image_core.lock_note_image_references(request_json["content"])
             c.content = request_json["content"]
             db.session.commit()
             CommonModel.save_history(case.uuid, current_user, f"Content Note Template modified")
@@ -3421,7 +3468,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             return []
 
         files = []
-        for file in case.files:
+        for file in case.files.filter(File.is_listed):
             item = file.to_json()
             item["location"] = "case"
             item["location_label"] = case.title
@@ -3429,7 +3476,7 @@ class CaseCore(CommonAbstract, FilteringAbstract):
             files.append(item)
 
         for task in case.tasks:
-            for file in task.files:
+            for file in task.files.filter(File.is_listed):
                 item = file.to_json()
                 item["location"] = "task"
                 item["location_label"] = task.title

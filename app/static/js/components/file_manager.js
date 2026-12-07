@@ -15,6 +15,8 @@ import empty_state from './empty_state.js'
 import list_pager, { use_pager } from './list_pager.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
+import { postWithCsrf } from '/static/js/csrf.js'
+import { isNoteRasterFile } from '/static/js/case/note-image-actions.js'
 import { url_get, url_set } from '/static/js/case/url_state.js'
 
 const { ref, computed, reactive, watch, onMounted, nextTick } = Vue
@@ -66,7 +68,7 @@ export default {
     setup(props, { emit }) {
         const uid = 'fm' + Math.random().toString(36).slice(2, 8)
         const loading = ref(true)
-        const data = reactive({ folders: [], files: [], tasks: [] })
+        const data = reactive({ folders: [], files: [], tasks: [], can_download_case: false, can_download_tasks: false })
         // current place: { kind: 'own', id: folderId|null } or { kind: 'tasks' } or { kind: 'task', task_id, id }
         const here = ref({ kind: 'own', id: null })
         const expanded = reactive({})          // tree nodes open: key -> true
@@ -96,8 +98,7 @@ export default {
         async function load() {
             const res = await fetch(base.value + '/tree' + qs.value)
             if (res.status !== 200) { loading.value = false; display_toast(res); return }
-            const loc = await res.json()
-            data.folders = loc.folders; data.files = loc.files; data.tasks = loc.tasks || []
+            Object.assign(data, await res.json())
             loading.value = false
             // folder kept in the URL
             const v = url_get(url_key.value)
@@ -268,7 +269,9 @@ export default {
         watch(here, () => { pager.page = 1 })
 
         // ---------- selection ----------
-        const selectable = computed(() => items.value.filter(i => i.type === 'folder' || i.type === 'file'))
+        const can_download_own = computed(() => props.taskId ? data.can_download_tasks : data.can_download_case)
+        const can_zip_here = computed(() => here.value.kind === 'own' ? can_download_own.value : data.can_download_tasks)
+        const selectable = computed(() => can_download_own.value ? items.value.filter(i => i.type === 'folder' || i.type === 'file') : [])
         const all_selected = computed(() => selectable.value.length > 0 && selectable.value.every(i => selected.has(i.key)))
         function toggle_all() { if (all_selected.value) selected.clear(); else selectable.value.forEach(i => selected.add(i.key)) }
         let last_clicked = null
@@ -351,6 +354,7 @@ export default {
         })
 
         // ---------- files: download / delete / convert ----------
+        const can_download_file = (f) => f.task_id ? data.can_download_tasks : data.can_download_case
         const file_url = (f) => f.task_id ? '/case/task/' + f.task_id + '/download_file/' + f.id : '/case/' + props.caseId + '/download_case_file/' + f.id
         const convertible = (f) => /\.(txt|csv|json)$/i.test(f.name)
         async function delete_file(f, ask = true) {
@@ -359,7 +363,7 @@ export default {
                 if (!ok) return false
             }
             const url = f.task_id ? '/case/task/' + f.task_id + '/delete_file/' + f.id : '/case/' + props.caseId + '/delete_case_file/' + f.id
-            const res = await fetch(url)
+            const res = await postWithCsrf(url)
             if (ask) { if (res.status === 200) await load(); display_toast(res) }
             return res.status === 200
         }
@@ -377,10 +381,30 @@ export default {
         async function convert_to_note(f) {
             if (!confirm('Convert "' + f.name + '" to a ' + (f.task_id ? 'task' : 'case') + ' note?')) return
             const url = f.task_id ? '/case/task/' + f.task_id + '/convert_file_to_note/' + f.id : '/case/' + props.caseId + '/convert_case_file_to_note/' + f.id
-            const res = await fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf() } })
+            const res = await postWithCsrf(url)
             const loc = await res.clone().json().catch(() => ({}))
-            if (res.status === 200) emit('note_change', loc)
+            if (res.ok) {
+                await load()
+                emit('note_change', loc)
+            }
             display_toast(res)
+        }
+
+        async function import_image(file) {
+            file.importing = true
+            const scope = '/case/' + props.caseId + (props.taskId ? '/task/' + props.taskId : '')
+            try {
+                const res = await postWithCsrf(scope + '/note_images/from_file/' + file.id)
+                if (res.ok) {
+                    const result = await res.clone().json()
+                    file.in_note = true
+                    await load()
+                    emit('note_change', result)
+                }
+                await display_toast(res)
+            } finally {
+                file.importing = false
+            }
         }
 
         // ---------- zip ----------
@@ -400,7 +424,7 @@ export default {
         const zip_selection = () => zip(sel_ids(), 'selection')
         const zip_folder = (f) => zip({ folder_ids: [f.id] }, f.name)
         const zip_here = () => {
-            if (here.value.kind === 'own') return here.value.id == null ? zip({ include_tasks: !props.taskId }) : zip({ folder_ids: [here.value.id] }, by_id.value[here.value.id]?.name)
+            if (here.value.kind === 'own') return here.value.id == null ? zip({ include_tasks: !props.taskId && data.can_download_tasks }) : zip({ folder_ids: [here.value.id] }, by_id.value[here.value.id]?.name)
             if (here.value.kind === 'task') return zip(here.value.id ? { folder_ids: [here.value.id] } : {}, null, here.value.task_id)
             return zip({ include_tasks: true })
         }
@@ -552,7 +576,8 @@ export default {
             uid, loading, data, here, open_import, folders_mode, set_folders_mode, highlighted, tree_drag_start, expanded, query, view, selected, busy, drop_over, drag_target, uploads, tree_open,
             read_only_here, crumbs, tree_rows, toggle_node, tree_key, items, pager, selectable, all_selected, toggle_all, toggle_select,
             open_folder, open_tasks, open_task, task_of, modal, open_modal, submit_modal, ask_delete_folder, move_targets, sel_ids,
-            file_url, convertible, delete_file, delete_selection, convert_to_note, zip_selection, zip_folder, zip_here, zip_task,
+            can_download_own, can_download_file, can_zip_here, file_url, convertible, delete_file, delete_selection,
+            convert_to_note, isNoteRasterFile, import_image, zip_selection, zip_folder, zip_here, zip_task,
             on_pick, on_drop, drag_start, drag_over_target, drop_on, set_view, since, total_size, upload_percent,
             file_kind, human_size, max_size, location_href,
         }
@@ -564,7 +589,7 @@ export default {
             <div class="d-inline-flex gap-1">
                 <button v-if="canEdit && !read_only_here" class="btn btn-sm btn-primary" @click="open_import()"><i class="fa-solid fa-file-import me-1"></i> Import</button>
                 <button v-if="folders_mode && !read_only_here" class="btn btn-sm btn-outline-primary" @click="open_modal('new')"><i class="fa-solid fa-folder-plus me-1"></i> New folder</button>
-                <button class="btn btn-sm btn-outline-primary" :disabled="busy || (!data.files.length && !data.tasks.some(t => t.files.length))" @click="zip_here()" title="Download what is shown here as a zip">
+                <button v-if="can_zip_here" class="btn btn-sm btn-outline-primary" :disabled="busy || (!data.files.length && !(data.can_download_tasks && data.tasks.some(t => t.files.length)))" @click="zip_here()" title="Download what is shown here as a zip">
                     <span v-if="busy" class="spinner-border spinner-border-sm me-1"></span><i v-else class="fa-solid fa-file-zipper me-1"></i> Download zip
                 </button>
             </div>
@@ -597,7 +622,7 @@ export default {
                         :class="['fm-node', 'fm-node--' + (row.kind || 'folder'), { 'is-active': row.active, 'is-ro': row.ro, 'is-target': row.kind !== 'file' && drag_target === row.drop && row.drop !== undefined, 'is-done': row.done }]"
                         :style="{ '--d': row.depth }" :draggable="!!row.drag && !row.ro && canEdit" @dragstart="tree_drag_start($event, row)"
                         @click="row.kind === 'folder' && row.active && row.has ? toggle_node(row) : row.go()"
-                        @dblclick="row.kind === 'file' && row.file && (location_href(file_url(row.file)))" @keydown="tree_key($event, row, i)"
+                        @dblclick="row.kind === 'file' && row.file && can_download_file(row.file) && location_href(file_url(row.file))" @keydown="tree_key($event, row, i)"
                         @dragover="row.drop !== undefined && canEdit && drag_over_target($event, row.drop)" @dragleave="drag_target = null"
                         @drop="row.drop !== undefined && drop_on($event, row.drop === 'root' ? null : row.drop)">
                         <button v-if="row.has" type="button" class="fm-twisty" tabindex="-1" @click.stop="toggle_node(row)" :aria-label="row.open ? 'Close' : 'Open'">
@@ -641,7 +666,7 @@ export default {
                     <div v-if="view === 'list'" class="cl-card" :id="uid + '-list'">
                         <table class="table cl-table fm-table">
                             <thead><tr>
-                                <th class="fm-col-check"><input v-if="selectable.length && !read_only_here || selectable.length" class="form-check-input" type="checkbox" :checked="all_selected" @change="toggle_all" aria-label="Select all"></th>
+                                <th class="fm-col-check"><input v-if="selectable.length" class="form-check-input" type="checkbox" :checked="all_selected" @change="toggle_all" aria-label="Select all"></th>
                                 <th>Name</th><th class="ct-nowrap">Type</th><th class="ct-nowrap text-end">Size</th><th class="ct-nowrap">Modified</th><th class="cl-col-actions">Actions</th>
                             </tr></thead>
                             <tbody>
@@ -650,7 +675,7 @@ export default {
                                     :draggable="!read_only_here && (it.type === 'file' || it.type === 'folder')" @dragstart="drag_start($event, it)"
                                     @dragover="it.type === 'folder' && drag_over_target($event, it.item.id)" @dragleave="drag_target = null" @drop="it.type === 'folder' && drop_on($event, it.item.id)"
                                     @dblclick="it.type === 'folder' ? open_folder(it.item.id) : it.type === 'tfolder' ? open_task(here.task_id, it.item.id) : it.type === 'task' ? open_task(it.item.id) : null">
-                                    <td class="fm-col-check"><input v-if="it.type === 'file' || it.type === 'folder'" class="form-check-input" type="checkbox" :checked="selected.has(it.key)" @click="toggle_select(it, $event)" :aria-label="'Select ' + (it.item.name || it.item.title)"></td>
+                                    <td class="fm-col-check"><input v-if="can_download_own && (it.type === 'file' || it.type === 'folder')" class="form-check-input" type="checkbox" :checked="selected.has(it.key)" @click="toggle_select(it, $event)" :aria-label="'Select ' + (it.item.name || it.item.title)"></td>
                                     <td>
                                         <div class="ct-file-name">
                                             <template v-if="it.type === 'folder' || it.type === 'tfolder'">
@@ -664,8 +689,10 @@ export default {
                                             <template v-else>
                                                 <span :class="['ct-file-icon', 'is-' + file_kind(it.item).cls]"><i :class="file_kind(it.item).icon"></i></span>
                                                 <span class="fm-name-cell">
-                                                    <a :href="file_url(it.item)" :title="'Download ' + it.item.name">[[ it.item.name ]]</a>
+                                                    <a v-if="can_download_file(it.item)" :href="file_url(it.item)" :title="'Download ' + it.item.name">[[ it.item.name ]]</a>
+                                                    <span v-else>[[ it.item.name ]]</span>
                                                     <small v-if="!folders_mode && it.path" class="fm-in" :title="'In ' + it.path"><i class="fa-solid fa-folder"></i>[[ it.path ]]</small>
+                                                    <small v-if="it.item.in_note" class="fm-in">In note</small>
                                                 </span>
                                             </template>
                                         </div>
@@ -679,7 +706,7 @@ export default {
                                     <td class="cl-col-actions">
                                         <div class="cl-actions fm-actions">
                                             <template v-if="it.type === 'folder'">
-                                                <button class="ct-icon-btn" @click="zip_folder(it.item)" title="Download the folder as a zip"><i class="fa-solid fa-file-zipper"></i></button>
+                                                <button v-if="can_download_own" class="ct-icon-btn" @click="zip_folder(it.item)" title="Download the folder as a zip"><i class="fa-solid fa-file-zipper"></i></button>
                                                 <template v-if="!read_only_here">
                                                     <button class="ct-icon-btn" @click="open_modal('rename_folder', { item: it.item, name: it.item.name })" title="Rename"><i class="fa-solid fa-pen"></i></button>
                                                     <button class="ct-icon-btn" @click="open_modal('move', { item: { file_ids: [], folder_ids: [it.item.id] } })" title="Move to…"><i class="fa-solid fa-folder-tree"></i></button>
@@ -687,12 +714,13 @@ export default {
                                                 </template>
                                             </template>
                                             <template v-else-if="it.type === 'task'">
-                                                <button class="ct-icon-btn" @click="zip_task(it.item)" :disabled="!it.files" title="Download the task files as a zip"><i class="fa-solid fa-file-zipper"></i></button>
+                                                <button v-if="data.can_download_tasks" class="ct-icon-btn" @click="zip_task(it.item)" :disabled="!it.files" title="Download the task files as a zip"><i class="fa-solid fa-file-zipper"></i></button>
                                             </template>
                                             <template v-else-if="it.type === 'file' || it.type === 'tfile'">
-                                                <a class="ct-icon-btn" :href="file_url(it.item)" title="Download"><i class="fa-solid fa-download"></i></a>
+                                                <a v-if="can_download_file(it.item)" class="ct-icon-btn" :href="file_url(it.item)" title="Download"><i class="fa-solid fa-download"></i></a>
                                                 <template v-if="!read_only_here">
                                                     <button v-if="convertible(it.item)" class="ct-icon-btn ct-icon-btn--success" @click="convert_to_note(it.item)" title="Attempt to convert TXT, CSV or JSON to a note"><i class="fa-solid fa-file-export"></i></button>
+                                                    <button v-if="isNoteRasterFile(it.item) && !it.item.in_note" class="ct-icon-btn ct-icon-btn--success" @click="import_image(it.item)" :disabled="it.item.importing" title="Add image to note" aria-label="Add image to note"><i class="fa-solid fa-image"></i></button>
                                                     <button class="ct-icon-btn" @click="open_modal('rename_file', { item: it.item, name: it.item.name })" title="Rename"><i class="fa-solid fa-pen"></i></button>
                                                     <button v-if="folders_mode" class="ct-icon-btn" @click="open_modal('move', { item: { file_ids: [it.item.id], folder_ids: [] } })" title="Move to…"><i class="fa-solid fa-folder-tree"></i></button>
                                                     <button class="ct-icon-btn ct-icon-btn--danger" @click="delete_file(it.item)" title="Delete file"><i class="fa-solid fa-trash"></i></button>
@@ -712,13 +740,15 @@ export default {
                                  :draggable="!read_only_here && (it.type === 'file' || it.type === 'folder')" @dragstart="drag_start($event, it)"
                                  @dragover="it.type === 'folder' && drag_over_target($event, it.item.id)" @dragleave="drag_target = null" @drop="it.type === 'folder' && drop_on($event, it.item.id)"
                                  @click="it.type === 'folder' ? open_folder(it.item.id) : it.type === 'tfolder' ? open_task(here.task_id, it.item.id) : it.type === 'task' ? open_task(it.item.id) : null">
-                                <input v-if="it.type === 'file' || it.type === 'folder'" class="form-check-input fm-card-check" type="checkbox" :checked="selected.has(it.key)" @click.stop="toggle_select(it, $event)">
+                                <input v-if="can_download_own && (it.type === 'file' || it.type === 'folder')" class="form-check-input fm-card-check" type="checkbox" :checked="selected.has(it.key)" @click.stop="toggle_select(it, $event)">
                                 <span :class="['fm-card-icon', it.type === 'file' || it.type === 'tfile' ? 'is-' + file_kind(it.item).cls : 'is-folder']">
                                     <i :class="it.type === 'file' || it.type === 'tfile' ? file_kind(it.item).icon : it.type === 'task' ? 'fa-solid fa-list-check' : 'fa-solid fa-folder'"></i>
                                 </span>
-                                <a v-if="it.type === 'file' || it.type === 'tfile'" class="fm-card-name" :href="file_url(it.item)" @click.stop :title="it.item.name">[[ it.item.name ]]</a>
+                                <a v-if="(it.type === 'file' || it.type === 'tfile') && can_download_file(it.item)" class="fm-card-name" :href="file_url(it.item)" @click.stop :title="it.item.name">[[ it.item.name ]]</a>
                                 <span v-else class="fm-card-name" :title="it.item.name || it.item.title">[[ it.type === 'task' ? '#' + it.item.number + ' ' + it.item.title : it.item.name ]]</span>
                                 <small class="fm-card-meta">[[ it.type === 'file' || it.type === 'tfile' ? human_size(it.item.file_size) : it.files + ' file' + (it.files === 1 ? '' : 's') ]]</small>
+                                <small v-if="it.item.in_note" class="fm-card-meta">In note</small>
+                                <button v-if="it.type === 'file' && !read_only_here && isNoteRasterFile(it.item) && !it.item.in_note" class="ct-icon-btn ct-icon-btn--success" @click.stop="import_image(it.item)" :disabled="it.item.importing" title="Add image to note" aria-label="Add image to note"><i class="fa-solid fa-image"></i></button>
                             </div>
                         </template>
                     </div>

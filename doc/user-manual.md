@@ -334,7 +334,7 @@ Linked cases appear on the case detail page, showing the title of each linked ca
 
 ## Create a case report
 
-Flowintel can generate a structured report from the data in a case. Only users with the **Admin** system role can create reports.
+Signed-in users with a non-read-only role can generate a structured report for any case they can view.
 
 To create a report, open the case detail page and select **Create case report** from the **Actions** menu at the top right. This opens the report builder.
 
@@ -342,31 +342,31 @@ To create a report, open the case detail page and select **Create case report** 
 
 ### Report options
 
-The report builder presents a set of toggles, organised in three groups, that let you choose exactly what to include:
+The report builder lets you choose which sections to include.
 
 - **Case**: case information (metadata such as case ID, creation date, owner organisation, assigned organisations, linked cases, flags, deadline, connectors and task completion), title, description, tasks (with their status, assigned users, deadlines, subtasks, URLs and external references), files (from both the case and its tasks), and notes (case note and task notes).
 - **Context**: tags and galaxy clusters (from both the case and its tasks), MISP objects with their attributes, and an optional taxonomy appendix.
-- **Audit**: audit logs and the case timeline.
+- **Audit**: audit logs and the case timeline, available to administrators.
 
 Each toggle can be enabled or disabled independently, so you can tailor the report to its audience. A practical approach is to generate one report with the case information, title, description, task list, files and contextual elements, and a separate report with the full notes content. If you need a compliance or accountability record, create a third report with the audit logs and timeline.
 
-Reports are Markdown-based, which is consistent with how Flowintel handles all large text. One thing to be aware of is that if you include notes, any Markdown headings inside those notes appear at their original level in the report. A level-one heading in a note, for example, shows as a top-level heading in the generated output. Keeping note headings at level three or below avoids this.
+Select **Notes** to include the case and task notes with their inline screenshots and images. The preview and PDFs embed the images you can view. Use **Edit Markdown** to remove individual images before sharing the report. Headings in notes keep their original Markdown level.
 
 ### Generating and exporting the report
 
-When you have selected your options, click **Generate report**. Flowintel assembles the content and displays a preview. You can switch between the rendered view and the raw Markdown.
+When you have selected your options, click **Generate report**. Choose **Edit Markdown** to revise the draft, then select **Show preview** to review your changes. The export actions use the current draft. Generating a new report replaces the draft.
 
 ![user-manual-diagrams/create-case-report-result.png](user-manual-diagrams/create-case-report-result.png)
 
 From the preview you have several options:
 
 - **Download as PDF** to save the report locally.
-- **Attach to case as PDF** to store the report as a file on the case. You can generate and attach multiple reports over time, which gives you a historical record of the case at different points in the investigation. Although report generation in itself requires Admin privileges, the reports that are attached as a file to a case remain accessible to users that can access case files. 
+- **Attach to case as PDF** to store the report as a file on the case. This action requires permission to upload case files.
 - **Copy** to place the Markdown content in your clipboard for pasting into another tool.
 
 ### Digitally signed report
 
-If your Flowintel instance is configured with GPG signing, the report is automatically signed when it is generated. A signature banner appears above the preview, showing whether the signature is valid and which key was used. You can download the detached `.sig` file alongside the PDF. The signature provides cryptographic proof that the report has not been tampered with after generation, which is particularly useful when reports are shared outside your organisation or submitted as evidence.
+If your Flowintel instance is configured with GPG signing, Flowintel signs the generated Markdown. After editing, select **Sign edited draft** to sign the current text. Use **Download .md** and **Download .sig** to get the matching Markdown and its detached signature. Further edits clear the draft signature.
 
 ## Downloading a case
 
@@ -2079,7 +2079,7 @@ You can customise the notice text to reference your organisation's own data hand
 
 ## Report signing with GPG
 
-Flowintel can sign generated case reports with a GPG key (digital report signing). When configured, every report includes a detached ASCII-armoured signature, the identity of the signing key and the signing timestamp. Recipients can verify the signature to confirm that the report was produced by your Flowintel instance and has not been altered.
+Flowintel can sign the Markdown of generated case reports with a GPG key. The report builder can also sign edited drafts with that key. Recipients can use the detached signature to verify the exact Markdown they received.
 
 The following three settings control the behaviour:
 
@@ -2377,11 +2377,11 @@ Flowintel protects custom tags that are still attached to a case, task, case tem
 
 **How do I create a case report?**
 
-Open the case and click **Report**. The report builder page presents a set of toggle switches grouped into three columns: Case (metadata, title, description, tasks, files, notes), Context (tags and galaxies, MISP objects, taxonomies appendix) and Audit (audit logs, timeline). Enable the sections you want and click **Generate report**. The output is rendered as formatted Markdown in your browser. From there you can copy the text, view the raw Markdown, download the report as a PDF or attach the PDF directly to the case as a file. The report builder is available to administrators.
+Open the case and select **Actions** → **Create case report**. Choose the sections to include and click **Generate report**. Use **Edit Markdown** to revise the draft before downloading it as a PDF.
 
 **How do I get a digitally signed case report?**
 
-If your administrator has configured GPG signing on the server, every generated report is signed automatically. You do not need to do anything extra. After the report is generated, a green banner appears showing the identity of the signing key and the timestamp. 
+If your administrator has configured GPG signing, Flowintel automatically signs the generated Markdown. After editing, select **Sign edited draft** and download the matched Markdown and signature.
 
 **Can I convert an external URL into a task note?**
 

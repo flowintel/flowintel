@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '../toaster.js'
 import Pagination from '../components/pagination.js'
 const { ref, computed, onMounted, onBeforeUnmount, watch, nextTick, reactive } = Vue
@@ -307,7 +308,7 @@ export default {
             const attr = attrs.value.find(a => a.id === aid)
             const linked_task_ids = attr && attr.tasks ? (attr.tasks.map(t => t.id)) : []
 
-            const res = await fetch(`/case/${props.case_id}/misp_attribute/${aid}/delete_misp_attribute`)
+            const res = await postWithCsrf(`/case/${props.case_id}/misp_attribute/${aid}/delete_misp_attribute`)
             if (res.status === 200) {
                 attrs.value = attrs.value.filter(a => a.id !== aid)
                 emit('attr_count', attrs.value.length)

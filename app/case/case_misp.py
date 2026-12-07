@@ -28,7 +28,7 @@ def _build_connector_admin_details(case_connector, connect_instance):
         "instance_id": connect_instance.id if connect_instance else None,
         "connector_id": connect_instance.connector_id if connect_instance else None,
         "connector_name": connector.name if connector else None,
-        "sharing_scope": connect_instance.sharing_scope if connect_instance else None,
+        "sharing_scope": connect_instance.effective_sharing_scope if connect_instance else None,
         "shared_org_id": connect_instance.shared_org_id if connect_instance else None,
         "description": connect_instance.description if connect_instance else None,
         "owner_user_name": owner_user_name,
@@ -209,7 +209,7 @@ def delete_misp_object_reference(cid, reference_id):
     return result, status
 
 
-@case_blueprint.route("/<cid>/delete_object/<oid>", methods=['GET'])
+@case_blueprint.route("/<cid>/delete_object/<oid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_object(cid, oid):
@@ -271,7 +271,7 @@ def edit_attr(cid, oid, aid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/misp_object/<oid>/delete_attribute/<aid>", methods=['GET'])
+@case_blueprint.route("/<cid>/misp_object/<oid>/delete_attribute/<aid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_attribute(cid, oid, aid):
@@ -448,7 +448,7 @@ def edit_misp_attribute(cid, aid):
     return result, status
 
 
-@case_blueprint.route("/<int:cid>/misp_attribute/<int:aid>/delete_misp_attribute", methods=['GET'])
+@case_blueprint.route("/<int:cid>/misp_attribute/<int:aid>/delete_misp_attribute", methods=['POST'])
 @login_required
 @editor_required
 @misp_editor_required
@@ -546,7 +546,7 @@ def edit_timeline_event(cid, eid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<int:cid>/delete_timeline_event/<int:eid>", methods=['GET'])
+@case_blueprint.route("/<int:cid>/delete_timeline_event/<int:eid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_timeline_event(cid, eid):
@@ -708,7 +708,7 @@ def edit_timeline_event_link(cid, lid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<int:cid>/delete_timeline_event_link/<int:lid>", methods=['GET'])
+@case_blueprint.route("/<int:cid>/delete_timeline_event_link/<int:lid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_timeline_event_link(cid, lid):
@@ -739,20 +739,14 @@ def get_case_connectors(cid):
             return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
         
         instance_list = list()
-        misp_connector = CommonModel.get_connector_by_name("MISP")
         for case_connector in CommonModel.get_case_connectors(cid, current_user):
-            is_misp_connector = False
             connect_instance = CommonModel.get_instance(case_connector.instance_id)
-            connector = None
-            can_use_connector = False
-            can_interact_connector = False
-            if misp_connector:
-                if connect_instance and connect_instance.connector_id == misp_connector.id:
-                    is_misp_connector = True
-            if connect_instance:
-                connector = CommonModel.get_connector(connect_instance.connector_id)
-                can_interact_connector = CommonModel.can_interact_with_case_connector(connect_instance, current_user)
-                can_use_connector = bool(CommonModel.get_case_connector_api_key(connect_instance, current_user, cid))
+            connector = connect_instance.connector if connect_instance else None
+            is_misp_connector = bool(connector and (connector.name or "").lower() == "misp")
+            can_interact_connector = CommonModel.can_interact_with_case_connector(connect_instance, current_user)
+            can_use_connector = can_interact_connector and bool(
+                CommonModel.get_case_connector_api_key(connect_instance, current_user, cid)
+            )
             instance_list.append({
                 "case_task_instance_id": case_connector.id,
                 "details": CommonModel.get_instance_with_icon(case_connector.instance_id),
@@ -784,7 +778,7 @@ def add_connector(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/connectors/<ciid>/remove_connector", methods=['GET'])
+@case_blueprint.route("/<cid>/connectors/<ciid>/remove_connector", methods=['POST'])
 @login_required
 @misp_editor_required
 def remove_connector(cid, ciid):
@@ -838,11 +832,9 @@ def misp_objects_preview(cid, ciid):
     case_instance = CommonModel.get_case_connectors_by_id(ciid)
     if not case_instance or case_instance.case_id != int(cid):
         return {"message": "Connector not found", "toast_class": "danger-subtle"}, 404
-    if not case_instance.identifier:
-        return {"message": "No identifier set for this connector", "toast_class": "warning-subtle"}, 400
 
     loc_instance = CommonModel.get_instance(case_instance.instance_id)
-    if not loc_instance:
+    if not loc_instance or not loc_instance.connector or (loc_instance.connector.name or "").lower() != "misp":
         return {"message": "Connector instance not found", "toast_class": "danger-subtle"}, 404
     if not CommonModel.can_use_case_connector(loc_instance, current_user, cid):
         return {"message": "Action not allowed", "toast_class": "warning-subtle"}, 403
@@ -850,6 +842,23 @@ def misp_objects_preview(cid, ciid):
     api_key = CommonModel.get_case_connector_api_key(loc_instance, current_user, cid)
     if not api_key:
         return {"message": "No API key configured for this connector", "toast_class": "warning-subtle"}, 400
+
+    if request.args.get("sharing_groups") == "1":
+        if loc_instance.read_only or not (current_user.is_admin() or CommonModel.get_present_in_case(cid, current_user)):
+            return {"message": "Action not allowed", "toast_class": "warning-subtle"}, 403
+        try:
+            return {"sharing_groups": ConnectorModel.misp_get_sharing_groups(loc_instance, api_key)}, 200
+        except Exception:
+            return {"message": "Could not load sharing groups from MISP", "toast_class": "danger-subtle"}, 502
+
+    if not case_instance.identifier:
+        return {"message": "No identifier set for this connector", "toast_class": "warning-subtle"}, 400
+
+    if request.args.get("metadata") == "1":
+        event, error = ConnectorModel.misp_get_event_metadata(loc_instance, api_key, case_instance.identifier)
+        if error:
+            return {"message": error["message"], "toast_class": error["toast_class"]}, error["status"]
+        return {"event": event}, 200
 
     objects, error = ConnectorModel.misp_get_event_objects(loc_instance, api_key, case_instance.identifier)
     if error:
@@ -901,16 +910,18 @@ def _get_case_connector_for_automation(cid, ciid, require_write=False):
 
 
 @case_blueprint.route("/<int:cid>/connectors/<int:ciid>/sync_automation", methods=['GET'])
+@case_blueprint.route("/<int:cid>/connectors/<int:ciid>/sync_automation/refresh", methods=['POST'])
 @login_required
 @misp_editor_required
 def get_sync_automation(cid, ciid):
-    """Return MISP sync schedules and pending conflicts for a case connector."""
+    """Return sync automation status and refresh pending conflicts on POST."""
     case, case_instance, error = _get_case_connector_for_automation(cid, ciid)
     if error:
         return error
 
     if (
-        ConnectorModel.has_enabled_misp_sync_automation(case.id, case_instance.id)
+        request.method == 'POST'
+        and ConnectorModel.has_enabled_misp_sync_automation(case.id, case_instance.id)
         and CommonModel.can_use_case_connector(CommonModel.get_instance(case_instance.instance_id), current_user, cid)
     ):
         try:

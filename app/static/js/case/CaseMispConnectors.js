@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast } from '../toaster.js'
 import MispSyncPanel from './MispSyncPanel.js'
 import { touchCaseLastModif } from '/static/js/case/helpers.js'
@@ -21,6 +22,7 @@ export default {
         // Sync state
         const sync_panel_ref = ref(null)
         const sync_direction = ref(['automation', 'collision'].includes(props.mode) ? props.mode : 'send')
+        const show_sync_scope = computed(() => props.mode === 'sync' && ['send', 'receive'].includes(sync_direction.value))
         const sync_instance_idx = ref(0)
         const sync_selected_instance = computed(() => {
             if (!props.case_task_connectors_list || !props.case_task_connectors_list.length) return null
@@ -172,7 +174,7 @@ export default {
             const state = get_automation_state(instance_id)
             if (state.loaded && !force) return
             state.loading = true
-            const res = await fetch('/case/' + getCaseId() + '/connectors/' + instance_id + '/sync_automation')
+            const res = await postWithCsrf('/case/' + getCaseId() + '/connectors/' + instance_id + '/sync_automation/refresh')
             state.loading = false
             if (res.status === 200) {
                 const data = await res.json()
@@ -530,6 +532,7 @@ export default {
             sidebar_visible,
             sync_panel_ref,
             sync_direction,
+            show_sync_scope,
             sync_instance_idx,
             sync_selected_instance,
             search_instance_idx,
@@ -580,6 +583,8 @@ export default {
                             @click="sync_instance_idx = i">
                             <img :src="'/static/icons/'+inst.details.icon" style="max-width:20px; flex-shrink:0;">
                             <span class="text-truncate small">[[ inst.details.name ]]</span>
+                            <span v-if="show_sync_scope && inst.details.sharing_scope === 'global'"
+                                  class="badge rounded-pill text-bg-success flex-shrink-0" title="Shared platform-wide">Global</span>
                             <span v-if="inst.details?.read_only" class="badge text-bg-secondary ms-auto">Read only</span>
                             <span v-if="!inst.can_use_connector" class="badge bg-light text-muted border ms-auto">view only</span>
                         </div>
@@ -596,6 +601,8 @@ export default {
                                         <a :href="sync_selected_instance.details.url" class="text-primary small fw-semibold" target="_blank">
                                             [[ sync_selected_instance.details.url ]]
                                         </a>
+                                        <span v-if="show_sync_scope && !sidebar_visible && sync_selected_instance.details.sharing_scope === 'global'"
+                                              class="badge rounded-pill text-bg-success ms-1" title="Shared platform-wide">Global</span>
                                         <div class="small mt-1" style="color:var(--bs-primary);">
                                             <i class="fa-solid fa-rotate fa-xs me-1"></i>
                                             <span v-if="sync_selected_instance.last_sync">Last sync: [[ sync_selected_instance.last_sync ]]</span>

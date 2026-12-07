@@ -619,7 +619,7 @@ def simplesaml_metadata():
     )
 
 
-@account_blueprint.route('/logout')
+@account_blueprint.route('/logout', methods=['POST'])
 @login_required
 def logout():
     user_email = current_user.email

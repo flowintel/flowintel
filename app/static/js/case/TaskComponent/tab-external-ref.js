@@ -1,6 +1,7 @@
 import list_pager, { use_pager } from '/static/js/components/list_pager.js'
 import { use_fold, fold_click } from '/static/js/components/fold.js'
 import empty_state from '/static/js/components/empty_state.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
@@ -101,7 +102,7 @@ export default {
                 message: 'Are you sure you want to delete this external reference? This cannot be undone.'
             })
             if (!ok) return
-            const res = await fetch('/case/' + task.case_id + '/task/' + task.id + "/delete_external_reference/" + external_ref_id)
+            const res = await postWithCsrf('/case/' + task.case_id + '/task/' + task.id + "/delete_external_reference/" + external_ref_id)
 
             if (res.status == 200) {
                 const index = task.external_references.findIndex(ref => ref.id == external_ref_id)

@@ -120,6 +120,7 @@
 
 {% block script %}
     <script type="module">
+        import { postWithCsrf } from '/static/js/csrf.js'
         import Pagination from '/static/js/components/pagination.js'
         import task_list from '/static/js/components/task_list.js'
         import tag_filter_cmp from '/static/js/components/misp_tag_filter.js'
@@ -282,7 +283,7 @@
                 async function complete_task(task, reopen) {
                     const action = reopen ? 'reopen' : 'complete'
                     if (!confirm(`Are you sure you want to ${action} this task?`)) return
-                    const res = await fetch('/case/complete_task/' + task.id)
+                    const res = await postWithCsrf('/case/complete_task/' + task.id)
                     if (res.status === 200) {
                         // the task leaves this view (ongoing ↔ finished)
                         const list = task_page.value.tasks

@@ -173,9 +173,9 @@ def get_case_month():
         case_json["nb_standalone_attrs"] = Misp_Attribute.query.filter_by(case_id=case.id, case_misp_object_id=None).count()
         case_json["nb_connectors"] = len(case_json.get("connectors", []))
 
-        case_json["nb_case_files"] = File.query.filter_by(case_id=case.id).count()
+        case_json["nb_case_files"] = File.query.filter_by(case_id=case.id).filter(File.is_listed).count()
         task_ids = [task.id for task in case.tasks.all()]
-        case_json["nb_task_files"] = File.query.filter(File.task_id.in_(task_ids)).count() if task_ids else 0
+        case_json["nb_task_files"] = File.query.filter(File.task_id.in_(task_ids), File.is_listed).count() if task_ids else 0
         case_json["nb_files"] = case_json["nb_case_files"] + case_json["nb_task_files"]
 
         cases_list.append(case_json)

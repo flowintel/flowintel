@@ -3,7 +3,9 @@ import uuid
 from datetime import datetime, timezone
 
 import pytest
+from flask import session
 from flask.sessions import SecureCookieSessionInterface
+from flask_wtf.csrf import generate_csrf
 
 from app.case import common_core as CommonModel
 from app.case.TaskCore import TaskModel
@@ -63,7 +65,7 @@ def delete(client, evidence, mode, key, tid=None, fid=None):
     if mode == "api":
         return client.get(f"/api/task/{tid}/delete_file/{fid}",
                           headers={"X-API-KEY": key + "_api_key"})
-    return client.get(f"/case/task/{tid}/delete_file/{fid}")
+    return client.post(f"/case/task/{tid}/delete_file/{fid}")
 
 
 def snapshot(app, evidence):
@@ -77,6 +79,38 @@ def snapshot(app, evidence):
                 case.last_modif, case.completed, case.status_id,
                 CommonModel.get_history(case.uuid), Notification.query.count(),
                 evidence["path"].read_bytes() if evidence["path"].exists() else None)
+
+
+@pytest.mark.parametrize("scope", ["case", "task"])
+def test_browser_file_deletion_requires_post_with_csrf(client, app, evidence, monkeypatch, scope):
+    login(client, app, "admin")
+    if scope == "case":
+        with app.app_context():
+            file = db.session.get(File, evidence["file"])
+            file.task_id = None
+            file.case_id = evidence["case"]
+            db.session.commit()
+        url = f"/case/{evidence['case']}/delete_case_file/{evidence['file']}"
+    else:
+        url = f"/case/task/{evidence['task']}/delete_file/{evidence['file']}"
+    monkeypatch.setitem(app.config, "WTF_CSRF_ENABLED", True)
+    before = snapshot(app, evidence)
+
+    assert client.get(url).status_code == 405
+    assert client.head(url).status_code == 405
+    assert client.post(url).status_code == 400
+    assert snapshot(app, evidence) == before
+
+    with app.test_request_context():
+        token = generate_csrf()
+        token_key = app.config["WTF_CSRF_FIELD_NAME"]
+        session_token = session[token_key]
+    with client.session_transaction() as browser_session:
+        browser_session[token_key] = session_token
+    assert client.post(url, headers={"X-CSRFToken": token}).status_code == 200
+    assert not evidence["path"].exists()
+    with app.app_context():
+        assert db.session.get(File, evidence["file"]) is None
 
 
 @pytest.mark.parametrize("key", ["editor", "queuer"])
@@ -155,7 +189,7 @@ def test_other_task_or_case_cannot_delete_restricted_evidence(client, app, evide
         response = client.get(f"/api/case/{evidence['case']}/delete_file/{evidence['file']}",
                               headers={"X-API-KEY": "admin_api_key"})
     else:
-        response = client.get(f"/case/{evidence['case']}/delete_case_file/{evidence['file']}")
+        response = client.post(f"/case/{evidence['case']}/delete_case_file/{evidence['file']}")
     assert response.status_code == 404
     assert snapshot(app, evidence) == before
 

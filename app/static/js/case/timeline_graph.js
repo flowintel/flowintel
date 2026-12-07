@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import {display_toast, create_message} from '../toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchCaseLastModif } from '/static/js/case/helpers.js'
@@ -305,11 +306,11 @@ export default {
             if (!ok) return false
             for (const n of nodes) {
                 const ev = event_by_node(n)
-                if (ev) await fetch('/case/' + props.case_id + '/delete_timeline_event/' + ev.id)
+                if (ev) await postWithCsrf('/case/' + props.case_id + '/delete_timeline_event/' + ev.id)
             }
             for (const e of edges) {
                 const d = e.getData ? e.getData() : {}
-                if (d.link_type === 'analyst') await fetch('/case/' + props.case_id + '/delete_timeline_event_link/' + d.link_id)
+                if (d.link_type === 'analyst') await postWithCsrf('/case/' + props.case_id + '/delete_timeline_event_link/' + d.link_id)
             }
             touchCaseLastModif(props.cases_info)
             emit('events-changed')

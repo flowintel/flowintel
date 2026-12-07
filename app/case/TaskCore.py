@@ -25,6 +25,7 @@ from ..custom_tags import custom_tags_core as CustomModel
 
 
 from . import common_core as CommonModel
+from . import note_image_core
 from .CommonAbstract import CommonAbstract
 from .FilteringAbstract import FilteringAbstract
 
@@ -250,7 +251,7 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         # Commit changes to DB
         db.session.commit()
 
-    def delete_task(self, tid, current_user, case_deleted=False):
+    def delete_task(self, tid, current_user, case_deleted=False, *, deleted_file_ids=None):
         """Delete a task by is id"""
         task = CommonModel.get_task(tid)
         if task is None:
@@ -258,9 +259,11 @@ class TaskCore(CommonAbstract, FilteringAbstract):
 
         # ensure we have the case object before we delete anything
         case = CommonModel.get_case(task.case_id)
+        if not case:
+            return False
 
         # Delete files from disk and DB (best-effort, don't abort on file system errors)
-        for file in list(task.files):
+        for file in task.files.filter_by(is_note_image=False).all():
             filepath = os.path.join(FILE_FOLDER, file.uuid)
             try:
                 os.remove(filepath)
@@ -302,17 +305,31 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         Task_Misp_Object.query.filter_by(task_id=task.id).delete()
         Task_Misp_Attribute.query.filter_by(task_id=task.id).delete()
 
+        owner = note_image_core.lock_note_image_owner(case, task)
+        if owner is None:
+            db.session.rollback()
+            return False
+        image_files, notes = owner
+        note_images = set()
+        published_images = set()
+        for markdown in notes:
+            published_images.update(note_image_core.note_image_ids(markdown))
+            note_images.update(note_image_core.note_image_ids(markdown, include_file_links=True))
+        note_images.update(note_image_core.retain_owner_note_images(image_files, case, published_ids=published_images))
+
         # Notes and subtasks
         Note.query.filter_by(task_id=task.id).delete()
         Subtask.query.filter_by(task_id=task.id).delete()
 
         # Finally remove the task itself
         db.session.delete(task)
-        CommonModel.update_last_modif(task.case_id)
+        case.last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
         db.session.commit()
+        deleted_images = note_image_core.delete_unreferenced_note_images(note_images, current_user)
+        if deleted_file_ids is not None:
+            deleted_file_ids.extend(deleted_images)
 
-        if case:
-            CommonModel.save_history(case.uuid, current_user, f"Task '{task.title}' deleted")
+        CommonModel.save_history(case.uuid, current_user, f"Task '{task.title}' deleted")
         return True
 
     def get_nb_open_tasks(self, case):
@@ -652,30 +669,48 @@ class TaskCore(CommonAbstract, FilteringAbstract):
             self.update_task_time_modification(task, current_user, f"File added for task '{task.title}'")
         return created_files
 
-    def modif_note_core(self, tid, current_user, notes, note_id):
+    def modif_note_core(self, tid, current_user, notes, note_id, *, draft_image_digests=None, deleted_file_ids=None):
         """Modify a note of a task to the DB"""
         task = CommonModel.get_task(tid)
+        if not task:
+            return {"message": "Task not found"}
+        removed_images = set()
         if note_id == '-1':
+            note_image_core.lock_note_image_references(notes)
             note = Note(
                 uuid=str(uuid.uuid4()),
                 note=notes,
-                task_id=tid,
+                task_id=task.id,
                 task_order_id=task.nb_notes+1
             )
             task.nb_notes += 1
             db.session.add(note)
-            db.session.commit()
         else:
             note = CommonModel.get_task_note(note_id)
             if note:
-                if note.task_id == int(tid):
+                if note.task_id == task.id:
+                    image_ids = note_image_core.lock_note_image_references(notes)
+                    if not note_image_core.lock_note_row(note):
+                        db.session.rollback()
+                        return {"message": "Note not found"}
+                    removed_images = note_image_core.note_image_ids(note.note) - image_ids
                     note.note = notes
                 else:
                     return {"message": f"This note is not in task {tid}"}
             else:
                 return {"message": f"Note not found"}
 
-        self.update_task_time_modification(task, current_user, f"Notes for '{task.title}' modified")
+        now = datetime.datetime.now(tz=datetime.timezone.utc)
+        task_id, case_uuid, task_title = task.id, task.case.uuid, task.title
+        task.case.last_modif = now
+        task.last_modif = now
+        db.session.commit()
+        deleted = note_image_core.delete_unreferenced_note_images(
+            removed_images, current_user, draft_digests=draft_image_digests, draft_owner=(None, task_id),
+        )
+        if deleted_file_ids is not None:
+            deleted_file_ids.extend(deleted)
+        CommonModel.save_history(case_uuid, current_user, f"Notes for '{task_title}' modified")
         return note
 
     def create_note(self, tid, current_user):
@@ -696,17 +731,25 @@ class TaskCore(CommonAbstract, FilteringAbstract):
             return note
         return False
 
-    def delete_note(self, tid, note_id, current_user):
-        """Delete note"""
-        note = Note.query.get(note_id)
-        if note and note.task_id == int(tid):
-            Note.query.filter_by(id=note_id).delete()
-            db.session.commit()
+    def delete_note(self, tid, note_id, current_user, *, deleted_file_ids=None):
+        """Delete a task note and clean up its unused images."""
+        task = CommonModel.get_task(tid)
+        note = CommonModel.get_task_note(note_id)
+        if not task or not note or note.task_id != task.id:
+            return False
+        if not note_image_core.lock_note_row(note):
+            db.session.rollback()
+            return False
 
-            task = CommonModel.get_task(tid)
-            self.update_task_time_modification(task, current_user, f"Notes for '{task.title}' deleted")
-            return True
-        return False
+        image_ids = note_image_core.note_image_ids(note.note, include_file_links=True)
+        db.session.delete(note)
+        db.session.commit()
+        deleted = note_image_core.delete_unreferenced_note_images(image_ids, current_user)
+        if deleted_file_ids is not None:
+            deleted_file_ids.extend(deleted)
+
+        self.update_task_time_modification(task, current_user, f"Notes for '{task.title}' deleted")
+        return True
 
     def assign_task(self, tid, user, current_user, flag_current_user):
         """Assign current user to a task"""
@@ -918,7 +961,7 @@ class TaskCore(CommonAbstract, FilteringAbstract):
             case = CommonModel.get_case(task.case_id)
             users, is_current_user_assigned = self.get_users_assign_task(task.id, user)
             file_list = list()
-            for file in task.files:
+            for file in task.files.filter(File.is_listed):
                 file_list.append(file.to_json())
             final_task = task.to_json()
             final_task["users"] = users

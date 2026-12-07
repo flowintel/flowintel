@@ -111,7 +111,7 @@ def change_status():
     return {'message': 'Need to pass "custom_tag_id"', 'toast_class': "warning-subtle"}, 400
 
 
-@custom_tags_blueprint.route("/change_config", methods=['GET', 'POST'])
+@custom_tags_blueprint.route("/change_config", methods=['POST'])
 @login_required
 @editor_required
 def change_config():

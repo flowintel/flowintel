@@ -54,7 +54,7 @@ def test_timeline_event_crud_still_supplies_parsed_dates_and_notes(client, app):
     response = client.post(base + f"/edit_timeline_event/{event_id}", json=payload)
     assert response.status_code == 200
     assert client.get(base + "/get_timeline_events").json["events"][0]["description"] == "Sign-in investigated"
-    assert client.get(base + f"/delete_timeline_event/{event_id}").status_code == 200
+    assert client.post(base + f"/delete_timeline_event/{event_id}").status_code == 200
     assert client.get(base + "/get_timeline_events").json["events"] == []
 
 
@@ -72,7 +72,7 @@ def test_timeline_mutations_remain_forbidden_for_read_only_users(client, app):
         session["_user_id"] = read_id
         session["_fresh"] = True
     assert client.post(base + f"/edit_timeline_event/{event_id}", json=payload).status_code == 403
-    assert client.get(base + f"/delete_timeline_event/{event_id}").status_code == 403
+    assert client.post(base + f"/delete_timeline_event/{event_id}").status_code == 403
     assert len(client.get(base + "/get_timeline_events").json["events"]) == 1
 
 

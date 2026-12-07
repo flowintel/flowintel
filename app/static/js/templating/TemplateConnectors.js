@@ -1,3 +1,4 @@
+import { postWithCsrf } from '/static/js/csrf.js'
 import {display_toast} from '../toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 const { ref, onMounted } = Vue
@@ -64,7 +65,7 @@ export default {
             if (!ok) return
             let url = "/templating/connectors/"+element_instance_id+"/remove_connector"
 
-            const res = await fetch(url)
+            const res = await postWithCsrf(url)
             if(await res.status==200){
                 let loc
                 for(let i in props.template_connectors_list){

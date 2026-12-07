@@ -23,6 +23,7 @@ from ..utils.file_converter import convert_file_to_note_content
 from .form import BulkTaskForm, TaskEditForm, TaskForm
 from .CaseCore import CaseModel
 from . import common_core as CommonModel
+from . import note_image_core
 from .TaskCore import (
     BULK_TASK_MAX_BYTES,
     BULK_TASK_MAX_COUNT,
@@ -248,7 +249,7 @@ def edit_task(cid, tid):
     return render_template("404.html")
 
 
-@task_blueprint.route("/complete_task/<tid>", methods=['GET'])
+@task_blueprint.route("/complete_task/<tid>", methods=['POST'])
 @login_required
 @editor_required
 def complete_task(tid):
@@ -290,9 +291,11 @@ def delete_task(cid, tid):
                     flowintel_log("audit", 403, "Delete task denied: Task in restricted status", User=current_user.email, CaseId=cid, TaskId=tid)
                     return {"message": "Task in restricted status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
                 
-                if TaskModel.delete_task(tid, current_user):
+                deleted_file_ids = []
+                if TaskModel.delete_task(tid, current_user, deleted_file_ids=deleted_file_ids):
                     flowintel_log("audit", 200, "Task deleted", User=current_user.email, CaseId=cid, TaskId=tid)
-                    return {"message": "Task deleted", "toast_class": "success-subtle"}, 200
+                    return {"message": "Task deleted", "toast_class": "success-subtle",
+                            "deleted_file_ids": deleted_file_ids}, 200
                 return {"message": "Error task deleted", "toast_class": "danger-subtle"}, 400
             flowintel_log("audit", 403, "Delete task: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid)
             return {"message": "Action not allowed", "toast_class": "warning-subtle"}, 403
@@ -316,10 +319,16 @@ def modif_note(cid, tid):
                 
                 notes = request.json["notes"]
                 if "note_id" in request.args:
-                    res_note = TaskModel.modif_note_core(tid, current_user, notes, request.args.get("note_id"))
+                    draft_image_digests = note_image_core.draft_image_digests(
+                        request.json.get('draft_image_tokens'), current_user.id,
+                    )
+                    deleted_file_ids = []
+                    res_note = TaskModel.modif_note_core(tid, current_user, notes, request.args.get("note_id"),
+                                                        draft_image_digests=draft_image_digests, deleted_file_ids=deleted_file_ids)
                     if res_note and not type(res_note) == dict:
                         flowintel_log("audit", 200, "Task note modified", User=current_user.email, CaseId=cid, TaskId=tid, NoteId=res_note.id)
-                        return {"note": res_note.to_json(), "message": "Note added", "toast_class": "success-subtle"}, 200
+                        return {"note": res_note.to_json(), "message": "Note added", "toast_class": "success-subtle",
+                                "deleted_file_ids": deleted_file_ids}, 200
                     return {"message": "Error add/modify note", "toast_class": "danger-subtle"}, 400
                 return {"message": "Need to pass a note id", "toast_class": "warning-subtle"}, 400
             flowintel_log("audit", 403, "Modify task note: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid)
@@ -328,7 +337,7 @@ def modif_note(cid, tid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/create_note/<tid>", methods=['GET'])
+@task_blueprint.route("/<cid>/create_note/<tid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -353,12 +362,12 @@ def create_note(cid, tid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/delete_note/<tid>", methods=['GET'])
+@task_blueprint.route("/<cid>/delete_note/<tid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
 def delete_note(cid, tid):
-    """Create note"""
+    """Delete a task note."""
     if CommonModel.get_case(cid):
         if CommonModel.get_task(tid):
             task = CommonModel.get_task(tid)
@@ -368,9 +377,12 @@ def delete_note(cid, tid):
                     return {"message": "Task in restricted status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
                 
                 if "note_id" in request.args:
-                    if TaskModel.delete_note(tid, request.args.get("note_id"), current_user):
+                    deleted_file_ids = []
+                    if TaskModel.delete_note(tid, request.args.get("note_id"), current_user,
+                                             deleted_file_ids=deleted_file_ids):
                         flowintel_log("audit", 200, "Task note deleted", User=current_user.email, CaseId=cid, TaskId=tid, NoteId=request.args.get("note_id"))
-                        return {"message": "Note deleted", "toast_class": "success-subtle"}, 200
+                        return {"message": "Note deleted", "toast_class": "success-subtle",
+                                "deleted_file_ids": deleted_file_ids}, 200
                     return {"message": "Error delete note", "toast_class": "danger-subtle"}, 400
                 return {"message": "Need to pass a note id", "toast_class": "warning-subtle"}, 400
             flowintel_log("audit", 403, "Delete task note: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid)
@@ -402,7 +414,7 @@ def get_note(cid, tid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/take_task/<tid>", methods=['GET'])
+@task_blueprint.route("/<cid>/take_task/<tid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -459,7 +471,7 @@ def assign_user(cid, tid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/remove_assignment/<tid>", methods=['GET'])
+@task_blueprint.route("/<cid>/remove_assignment/<tid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -557,7 +569,10 @@ def download_file(tid, fid):
     """Download the file"""
     task = CommonModel.get_task(tid)
     file = CommonModel.get_file(fid)
-    if file and file in task.files:
+    retained = note_image_core.retained_image_download(file, 'task', tid, current_user)
+    if retained is not None:
+        return retained
+    if task and file and file.task_id == task.id:
         if CommonModel.get_present_in_case(task.case_id, current_user) or current_user.is_admin():
             flowintel_log("audit", 200, "Task file downloaded", User=current_user.email, CaseId=task.case_id, TaskId=tid, FileId=fid)
             return TaskModel.download_file(file)
@@ -565,7 +580,7 @@ def download_file(tid, fid):
     return {"message": "File not found", "toast_class": "danger-subtle"}, 404
 
 
-@task_blueprint.route("/task/<tid>/delete_file/<fid>", methods=['GET'])
+@task_blueprint.route("/task/<tid>/delete_file/<fid>", methods=['POST'])
 @login_required
 @editor_required
 def delete_file(tid, fid):
@@ -622,6 +637,7 @@ def convert_file_to_note(tid, fid):
         flowintel_log("audit", 400, "File conversion failed", User=current_user.email, CaseId=task.case_id, TaskId=tid, FileId=fid, FileName=file_name, Error=content)
         return {"message": f"Conversion failed: {content}", "toast_class": "danger-subtle"}, 400
     
+    note_image_core.lock_note_image_references(content)
     note = Note(
         uuid=str(uuid.uuid4()),
         note=content,
@@ -719,7 +735,7 @@ def notify_user(cid, tid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/export_notes", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/export_notes", methods=['POST'])
 @login_required
 @task_case_bound_required
 def export_notes(cid, tid):
@@ -730,16 +746,16 @@ def export_notes(cid, tid):
             flowintel_log("audit", 403, "Export note of a task: Private case: Permission denied", User=current_user.email, CaseId=cid, TaskId=tid)
             return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
         
-        if CommonModel.get_task(tid):
+        task = CommonModel.get_task(tid)
+        if task:
             if "type" in request.args:
                 if "note_id" in request.args:
                     type_req = request.args.get("type")
-                    note_id = request.args.get("note_id")
-                    task_note = CommonModel.get_task_note(note_id)
-                    if not task_note or task_note.task_id != int(tid):
+                    note_id = request.args.get("note_id", type=int)
+                    task_note = CommonModel.get_task_note(note_id) if note_id is not None else None
+                    if not task_note or task_note.task_id != task.id:
                         return {"message": "Note not found", 'toast_class': "danger-subtle"}, 404
                     res = CommonModel.export_notes(case_task=False, case_task_id=tid, type_req=type_req, note_id=note_id)
-                    CommonModel.delete_temp_folder()
                     if isinstance(res, dict):
                         flowintel_log("error", 400, "Export notes of a task failed", User=current_user.email, CaseId=cid, TaskId=tid, ExportType=type_req, NoteId=note_id, ErrorMessage=res.get("message"))
                         return res, 400
@@ -802,7 +818,7 @@ def get_galaxies_task(tid):
     return {"message": "task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/change_order/<tid>", methods=["GET",'POST'])
+@task_blueprint.route("/<cid>/change_order/<tid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -836,7 +852,7 @@ def get_task_modules():
     """Get all modules"""
     return {"modules": CommonModel.get_modules_by_case_task('task')}, 200
 
-@task_blueprint.route("/<cid>/task/<tid>/call_module_task_no_instance", methods=['GET', 'POST'])
+@task_blueprint.route("/<cid>/task/<tid>/call_module_task_no_instance", methods=['POST'])
 @login_required
 @misp_editor_required
 @task_case_bound_required
@@ -931,7 +947,7 @@ def edit_url_tool(cid, tid, utid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/delete_url_tool/<utid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/delete_url_tool/<utid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -1009,7 +1025,7 @@ def edit_external_reference(cid, tid, erid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/delete_external_reference/<erid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/delete_external_reference/<erid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -1143,6 +1159,7 @@ def convert_external_reference_to_note(cid, tid, erid):
             final_content = header + content
             
             # Create the note
+            note_image_core.lock_note_image_references(final_content)
             note = Note(
                 uuid=str(uuid.uuid4()),
                 note=final_content,
@@ -1207,7 +1224,7 @@ def link_misp_object(cid, tid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/unlink_misp_object/<oid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/unlink_misp_object/<oid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -1269,7 +1286,7 @@ def link_misp_attribute(cid, tid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/unlink_misp_attribute/<aid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/unlink_misp_attribute/<aid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -1341,7 +1358,7 @@ def edit_subtask(cid, tid, sid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/complete_subtask/<sid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/complete_subtask/<sid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -1366,7 +1383,7 @@ def complete_subtask(cid, tid, sid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@task_blueprint.route("/<cid>/task/<tid>/delete_subtask/<sid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/delete_subtask/<sid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required
@@ -1420,7 +1437,7 @@ def move_subtask(cid, tid, sid):
     return {"message": "Order changed", "order": order, 'toast_class': "success-subtle"}, 200
 
 
-@task_blueprint.route("/<cid>/task/<tid>/change_order_subtask/<sid>", methods=['GET'])
+@task_blueprint.route("/<cid>/task/<tid>/change_order_subtask/<sid>", methods=['POST'])
 @login_required
 @editor_required
 @task_case_bound_required

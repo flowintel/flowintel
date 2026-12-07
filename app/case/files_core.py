@@ -5,7 +5,6 @@ A "scope" is the place the files belong to: a case (scope.task is None) or a tas
 Case scope also shows, read only, a virtual "Tasks" folder with one sub-folder per task (its files),
 so the whole evidence of a case can be browsed and zipped from one place.
 """
-import io
 import os
 import re
 import zipfile
@@ -18,7 +17,7 @@ from werkzeug.utils import secure_filename
 
 from ..extensions import db
 from ..db_class.db import File, File_Folder, Task, Case_Timeline_Event
-from . import common_core as CommonModel
+from . import common_core as CommonModel, note_image_core
 
 FILE_FOLDER = os.path.join(os.path.join(os.getcwd(), "uploads"), "files")
 NAME_MAX = 255
@@ -48,10 +47,11 @@ class Scope:
             return File_Folder.query.filter_by(task_id=self.task.id).all()
         return File_Folder.query.filter_by(case_id=self.case.id, task_id=None).all()
 
+    def file_query(self):
+        return File.query.filter_by(**self.key)
+
     def files(self):
-        if self.task:
-            return File.query.filter_by(task_id=self.task.id).all()
-        return File.query.filter_by(case_id=self.case.id, task_id=None).all()
+        return self.file_query().filter(File.is_listed).all()
 
     def owns_folder(self, folder):
         if not folder:
@@ -61,7 +61,7 @@ class Scope:
         return folder.case_id == self.case.id and folder.task_id is None
 
     def owns_file(self, file):
-        if not file:
+        if not file or not file.is_listed:
             return False
         if self.task:
             return file.task_id == self.task.id
@@ -112,22 +112,22 @@ def _unique(name, taken):
 
 # ---------- tree ----------
 
-def tree(scope):
+def tree(scope, *, include_note_usage):
     """Folders and files of the scope; for a case, plus the files of its tasks (read only)."""
+    notes = note_image_core.target_note_texts(scope.case, scope.task) if include_note_usage else []
     out = {
         "folders": [f.to_json() for f in scope.folders()],
-        "files": [f.to_json() for f in scope.files()],
+        "files": note_image_core.listed_files_json(scope.file_query(), notes),
         "tasks": [],
     }
     if not scope.task:
         tasks = Task.query.filter_by(case_id=scope.case.id).order_by(Task.case_order_id).all()
         for i, t in enumerate(tasks, start=1):
-            files = File.query.filter_by(task_id=t.id).all()
-            folders = File_Folder.query.filter_by(task_id=t.id).all()
+            task_scope = Scope(scope.case, t)
             out["tasks"].append({
                 "id": t.id, "number": i, "title": t.title, "completed": bool(t.completed),
-                "folders": [f.to_json() for f in folders],
-                "files": [f.to_json() for f in files],
+                "folders": [f.to_json() for f in task_scope.folders()],
+                "files": [f.to_json() for f in task_scope.files()],
             })
     return out
 

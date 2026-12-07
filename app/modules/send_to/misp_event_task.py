@@ -1,11 +1,11 @@
-from pymisp import MISPEvent, MISPObject, PyMISP
+from pymisp import MISPObject, PyMISP
 import uuid
 
 from flask import current_app
 
 from app.utils.tls import misp_ssl
 import conf.config_module as Config
-from .misp_object_event import bump_event_timestamp, create_extended_event
+from .misp_object_event import bump_event_timestamp, create_extended_event, event_creation_options, new_event
 
 
 module_config = {
@@ -87,6 +87,18 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
 
     user: id, first_name, last_name, email, role_id, password_hash, api_key, org_id
     """
+    payload = payload or {}
+    if "selected_case_fields" in payload or "selected_tasks" in payload:
+        from . import misp_event_partial
+        return misp_event_partial.handler(instance, case, user, case_model=case_model, db_session=db_session, payload=payload)
+    if {"selected_objects", "selected_object_attributes", "selected_standalone_attrs"} & payload.keys():
+        return {"message": "Use the MISP object exporter for individual objects and attributes"}
+
+    try:
+        event_options = event_creation_options(instance, payload, f"Case: {case['title']}"[:255])
+    except ValueError as exc:
+        return {"message": str(exc)}
+
     try:
         misp = PyMISP(instance["url"], instance["api_key"], ssl=misp_ssl(), timeout=20)
     except Exception:
@@ -101,8 +113,8 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
     if "identifier" in instance and instance["identifier"]:
         event = misp.get_event(instance["identifier"], pythonify=True)
         if 'errors' in event:
-            if create_extended:
-                return {"message": "Current MISP event not found; cannot create an extended event"}
+            if create_extended or payload.get("update_existing_only"):
+                return {"message": "Current MISP event not found"}
             flag = True
         elif create_extended:
             base_event = event
@@ -219,13 +231,11 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
     # Event doesn't exist: create and add all tasks
     if flag:
         if create_extended and base_event is not None:
-            event = create_extended_event(misp, base_event, f"Case: {case['title']}")
-            if isinstance(event, dict) and event.get("message"):
-                return event
+            event = create_extended_event(misp, base_event, event_options)
+            if isinstance(event, dict):
+                return {"message": event.get("message", event.get("errors", "Error creating extended event"))}
         else:
-            event = MISPEvent()
-            event.uuid = str(uuid.uuid4())
-            event.info = f"Case: {case['title']}"  # Required
+            event = new_event(event_options)
 
         for task in case.get("tasks", []):
             loc_misp_task_object = create_task(task, case["uuid"])

@@ -31,6 +31,7 @@
             <script>dayjs.extend(window.dayjs_plugin_utc)</script>
             <script>dayjs.extend(window.dayjs_plugin_relativeTime)</script>
             <script>window.ENABLE_MERMAID = {{ config.ENABLE_MERMAID|default(true)|tojson }}</script>
+            <script>window.ENABLE_MERMAID_EXPORT = {{ config.ENABLE_MERMAID_EXPORT|default(true)|tojson }}</script>
                         
             <link rel= "stylesheet" type= "text/css" href= "{{ url_for('static',filename='css/vendor/select2.min.css') }}">
             <link rel= "stylesheet" type= "text/css" href= "{{ url_for('static',filename='css/vendor/select2-bootstrap-5-theme.min.css') }}">

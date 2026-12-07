@@ -189,7 +189,6 @@ def create_app():
         )
 
     db.init_app(app)
-    csrf.init_app(app)
     migrate.init_app(app, db, render_as_batch=True)
 
     # Enable WAL mode and a 30-second busy timeout for SQLite so concurrent
@@ -253,4 +252,6 @@ def create_app():
     csrf.exempt(api_blueprint)
     app.register_blueprint(api_blueprint)
 
+    # Register after the note image request limits, which must run before CSRF reads form data.
+    csrf.init_app(app)
     return app

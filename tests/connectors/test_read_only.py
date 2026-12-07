@@ -200,6 +200,34 @@ def test_read_only_conflict_resolution_cannot_send(client, app, linked_instance)
     assert response.status_code == 200
 
 
+def test_browser_sync_status_does_not_refresh_conflicts_on_get(client, app, linked_instance, monkeypatch):
+    _, instance_id, case_id, link_id = linked_instance
+    app.session_interface = SecureCookieSessionInterface()
+    with app.app_context():
+        db.session.get(Connector_Instance, instance_id).read_only = False
+        db.session.commit()
+        admin_id = User.query.filter_by(api_key=ADMIN_KEY).one().get_id()
+    with client.session_transaction() as session:
+        session["_user_id"] = admin_id
+        session["_fresh"] = True
+
+    monkeypatch.setattr(ConnectorModel, "has_enabled_misp_sync_automation", lambda *_: True)
+    refresh = Mock()
+    monkeypatch.setattr(CaseModel, "ensure_misp_send_conflict", refresh)
+    url = f"/case/{case_id}/connectors/{link_id}/sync_automation"
+
+    response = client.get(url)
+    assert response.status_code == 200
+    assert client.head(url).status_code == 200
+    assert client.get(url + "/refresh").status_code == 405
+    refresh.assert_not_called()
+
+    refreshed = client.post(url + "/refresh")
+    assert refreshed.status_code == 200
+    assert refreshed.json == response.json
+    refresh.assert_called_once()
+
+
 def test_writable_instance_can_still_send(client, app, linked_instance, monkeypatch):
     connector_id, instance_id, case_id, link_id = linked_instance
     response = client.post(f"/api/connectors/{connector_id}/edit_instance/{instance_id}", headers=HEADERS,

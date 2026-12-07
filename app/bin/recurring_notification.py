@@ -4,8 +4,10 @@ import schedule
 import time
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app import create_app
+from app.case.note_image_core import reap_expired_note_image_drafts
 from app.extensions import db
 from app.db_class.db import Case, Notification, Recurring_Notification, User
 
@@ -72,9 +74,19 @@ def job():
             print(f"[!] Error while processing recurring notifications: {type(e).__name__}: {e}")
             raise
 
-# job()
+def reap_note_image_drafts():
+    with app.app_context():
+        try:
+            reap_expired_note_image_drafts()
+        except (OSError, SQLAlchemyError):
+            db.session.rollback()
+            app.logger.exception('Could not clean up unused note images')
+
+
 print("[+] Started...")
 schedule.every().day.at("03:00").do(job)
+schedule.every(15).minutes.do(reap_note_image_drafts)
+reap_note_image_drafts()
 
 while True:
     schedule.run_pending()
