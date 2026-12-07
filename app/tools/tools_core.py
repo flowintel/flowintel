@@ -1406,7 +1406,9 @@ def get_note_template_by_page(page: int, title_search: str = None, title_sort: b
         query = query.order_by(Note_Template_Model.title)
     if per_page not in (10, 20, 25, 50, 100):
         per_page = 20
-    return query.paginate(page=page, per_page=per_page, max_per_page=100)
+    return query.order_by(Note_Template_Model.id).paginate(
+        page=page, per_page=per_page, max_per_page=100, error_out=False,
+    )
 
 import re
 

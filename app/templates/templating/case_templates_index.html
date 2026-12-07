@@ -156,6 +156,7 @@
         import Pagination from '/static/js/components/pagination.js'
         const { createApp, ref, computed } = Vue
         import {display_toast, message_list} from '/static/js/toaster.js'
+        import { closeConfirmationModal } from '/static/js/confirm.js'
         import empty_state from '/static/js/components/empty_state.js'
         import tag_filter from '/static/js/components/misp_tag_filter.js'
         import case_template_list from '/static/js/templating/case_template_list.js'
@@ -179,6 +180,7 @@
                 const sort_mode = ref('none')
                 const to_delete = ref(null)
                 let searchTimer = null
+                let list_request = 0
 
 
                 // 25 per page on every visit; another size only lasts for this visit (?per_page= in the URL), like the case index
@@ -219,6 +221,7 @@
                 const can_manage_templates = !!window.can_manage_templates
 
                 async function fetch_templates(page){
+                    const request_id = ++list_request
                     loading.value = true
                     let loc_page = `page=${page}&per_page=${per_page.value}`
                     let loc_or_and_taxo = `&or_and_taxo=${tag_filter_state.value.or_and_taxo}`
@@ -241,7 +244,10 @@
                     let url = `/templating/get_page_case_templates?${loc_page}${loc_or_and_taxo}${loc_or_and_galax}${loc_title}${loc_q}${tags}${taxo}${galax}${clusters}${custom_tg}`
                     try {
                         const res = await fetch(url)
-                        let loc = await res.json()
+                        const loc = await res.json()
+                        if (request_id !== list_request) return
+                        const last_page = Math.max(loc.nb_pages, 1)
+                        if (page > last_page) return fetch_templates(last_page)
                         templates_list.value = {
                             templates: asc_desc ? loc.templates : loc.templates.reverse(),
                             nb_pages: loc.nb_pages,
@@ -249,7 +255,7 @@
                         }
                         current_page.value = page
                     } finally {
-                        loading.value = false
+                        if (request_id === list_request) loading.value = false
                     }
                 }
                 fetch_templates(1)
@@ -265,12 +271,12 @@
                         method: 'POST',
                         headers: {'X-CSRFToken': $('#csrf_token').val()}
                     })
-                    if(await res.status == 200){
-                        let index = templates_list.value.templates.indexOf(case_template)
-                        if(index > -1)
-                            templates_list.value.templates.splice(index, 1)
-                        bootstrap.Modal.getOrCreateInstance(document.getElementById('delete_template_modal')).hide()
-                        to_delete.value = null
+                    if (res.ok) {
+                        if (to_delete.value?.id === case_template.id) {
+                            await closeConfirmationModal(document.getElementById('delete_template_modal'))
+                            to_delete.value = null
+                        }
+                        await fetch_templates(current_page.value)
                     }
                     display_toast(res)
                 }

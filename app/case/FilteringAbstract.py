@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 
+from sqlalchemy import func
 from sqlalchemy.orm import aliased
 
 from app.db_class.db import db
@@ -53,7 +54,10 @@ class FilteringAbstract(ABC):
         pass
     
 
-    def _build_sort_query(self, completed=None, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None):
+    def _build_sort_query(
+        self, completed=None, tags=None, taxonomies=None, galaxies=None, clusters=None,
+        custom_tags=None, *, match_all_tags=False, match_all_clusters=False,
+    ):
         tags, excluded_tags = split_excluded(tags)
         clusters, excluded_clusters = split_excluded(clusters)
         custom_tags, excluded_custom_tags = split_excluded(custom_tags)
@@ -73,6 +77,15 @@ class FilteringAbstract(ABC):
                 query = query.join(Taxonomy, Taxonomy.id == Tags.taxonomy_id)
                 conditions.append(Taxonomy.name.in_(list(taxonomies)))
 
+            if match_all_tags:
+                owner = self.get_tag_class_id()
+                matches = db.session.query(owner).join(Tags, self.get_tags().tag_id == Tags.id)
+                if tags:
+                    conditions.append(self._match_all_names(matches, owner, Tags.name, tags))
+                if taxonomies:
+                    taxonomy_matches = matches.join(Taxonomy, Taxonomy.id == Tags.taxonomy_id)
+                    conditions.append(self._match_all_names(taxonomy_matches, owner, Taxonomy.name, taxonomies))
+
         if clusters or galaxies:
             query = query.join(self.get_galaxies(), self.get_galaxies_class_id() == self.get_class().id)
             query = query.join(Cluster, self.get_galaxies().cluster_id == Cluster.id)
@@ -82,6 +95,15 @@ class FilteringAbstract(ABC):
             if galaxies:
                 query = query.join(Galaxy, Galaxy.id == Cluster.galaxy_id)
                 conditions.append(Galaxy.name.in_(list(galaxies)))
+
+            if match_all_clusters:
+                owner = self.get_galaxies_class_id()
+                matches = db.session.query(owner).join(Cluster, self.get_galaxies().cluster_id == Cluster.id)
+                if clusters:
+                    conditions.append(self._match_all_names(matches, owner, Cluster.name, clusters))
+                if galaxies:
+                    galaxy_matches = matches.join(Galaxy, Galaxy.id == Cluster.galaxy_id)
+                    conditions.append(self._match_all_names(galaxy_matches, owner, Galaxy.name, galaxies))
         
         if custom_tags:
             query = query.join(self.get_custom_tags(), self.get_custom_tags_class_id() == self.get_class().id)
@@ -116,6 +138,11 @@ class FilteringAbstract(ABC):
             ))
 
         return query, conditions
+
+    def _match_all_names(self, query, owner, name, names):
+        names = set(names)
+        matches = query.filter(name.in_(names)).group_by(owner).having(func.count(name.distinct()) == len(names))
+        return self.get_class().id.in_(matches.statement)
 
     def _sort(self, cases, taxonomies=[], galaxies=[], tags=[], clusters=[], or_and_taxo="true", or_and_galaxies="true"):
         # Excluded values are already out of the query (_build_sort_query).

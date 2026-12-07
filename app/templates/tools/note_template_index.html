@@ -95,7 +95,8 @@
     </empty_state>
     <div v-else class="ct-section">
         <template v-for="note_loc, key in notes_list.notes" :key="note_loc.id">
-            <note_template_component :note_template="note_loc" :key_loop="key" :notes_list="notes_list.notes" :can_edit="{{ 'true' if can_manage_templates else 'false' }}"></note_template_component>
+            <note_template_component :note_template="note_loc" :key_loop="key" :can_edit="{{ 'true' if can_manage_templates else 'false' }}"
+                                     @deleted="fetchNoteTemplate(current_page)"></note_template_component>
         </template>
     </div>
 </template>
@@ -160,20 +161,22 @@
                 let title_sort = false
                 let asc_desc = true
                 let searchTimer = null
+                let list_request = 0
 
                 async function fetchNoteTemplate(page) {
+                    const request_id = ++list_request
                     let url = '/tools/note_template/get_by_page?page=' + page + '&per_page=' + per_page.value + '&title=' + title_sort
                     if (search_query.value) url += '&q=' + encodeURIComponent(search_query.value)
 
-                    current_page.value = page
                     notes_list.value = null
                     const res = await fetch(url)
-                    let loc = await res.json()
-                    if (!loc.notes) loc = { notes: [], nb_pages: 0 }
-                    if (loc && loc.notes && !asc_desc) {
-                        loc.notes = loc.notes.reverse()
-                    }
+                    const loc = await res.json()
+                    if (request_id !== list_request) return
+                    const last_page = Math.max(loc.nb_pages, 1)
+                    if (page > last_page) return fetchNoteTemplate(last_page)
+                    if (!asc_desc) loc.notes.reverse()
                     notes_list.value = loc
+                    current_page.value = page
                 }
 
                 function onInput(e) {

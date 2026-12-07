@@ -3,7 +3,7 @@ import { display_toast, create_message } from '../toaster.js'
 import TaskUrlTool from '../case/TaskComponent/TaskUrlTool.js'
 import { truncateText, getTextColor, mapIcon } from '/static/js/utils.js'
 import tag_badge from '/static/js/components/tag-badge.js'
-import { confirmDelete } from '/static/js/confirm.js'
+import { closeConfirmationModal, confirmDelete } from '/static/js/confirm.js'
 import smart_editor from '/static/js/components/smart-editor.js'
 import smart_render from '/static/js/components/smart-render.js'
 import empty_state from '/static/js/components/empty_state.js'
@@ -24,7 +24,8 @@ export default {
 		task_in_case: Boolean,
 		case_id: Number
 	},
-	setup(props) {
+	emits: ['deleted'],
+	setup(props, { emit }) {
 		const can_manage_templates = window.can_manage_templates || false
 		
 		// Needed for TaskUrlTool component
@@ -84,19 +85,19 @@ export default {
 			display_toast(res)
 		}
 
-		async function delete_task(template, template_array) {
+		async function delete_task(template) {
 			const res = await fetch("/templating/delete_task/" + template.id, {
 				method: 'POST',
 				headers: {'X-CSRFToken': $('#csrf_token').val()}
 			})
-			if (await res.status == 200) {
-				let index = template_array.indexOf(template)
-				if (index > -1)
-					template_array.splice(index, 1)
-
-				var myModalEl = document.getElementById('delete_task_template_modal_' + template.id);
-				var modal = bootstrap.Modal.getInstance(myModalEl)
-				modal.hide();
+			if (res.ok) {
+				await closeConfirmationModal(document.getElementById('delete_task_template_modal_' + template.id))
+				if (props.task_in_case) {
+					const index = props.templates_list.indexOf(template)
+					if (index !== -1) props.templates_list.splice(index, 1)
+				} else {
+					emit('deleted')
+				}
 			}
 			display_toast(res)
 		}
@@ -427,7 +428,7 @@ export default {
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-					<button class="btn btn-danger" :disabled="is_task_template_usage_loading(template)" @click="delete_task(template, templates_list)"><i class="fa-solid fa-trash me-1"></i> Delete</button>
+					<button class="btn btn-danger" :disabled="is_task_template_usage_loading(template)" @click="delete_task(template)"><i class="fa-solid fa-trash me-1"></i> Delete</button>
 				</div>
 			</div>
 		</div>

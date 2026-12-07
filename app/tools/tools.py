@@ -464,13 +464,7 @@ def note_template_by_page():
     title_sort = request.args.get('title', 'false', type=str) == 'true'
     per_page = request.args.get('per_page', 20, type=int)
     notes = ToolsModel.get_note_template_by_page(page, title_search=q, title_sort=title_sort, per_page=per_page)
-    if notes:
-        notes_list = list()
-        for note in notes:
-            n = note.to_json()
-            notes_list.append(n)
-        return {"notes": notes_list, "nb_pages": notes.pages, "total": notes.total}
-    return {"message": "No Notes"}, 404
+    return {"notes": [note.to_json() for note in notes], "nb_pages": notes.pages, "total": notes.total}
 
 
 

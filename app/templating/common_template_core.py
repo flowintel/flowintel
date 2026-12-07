@@ -14,6 +14,29 @@ from app.db_class.db import (
 from ..case.common_core import get_instance_by_name
 
 
+TEMPLATE_PAGE_SIZES = (10, 25, 50, 100)
+
+
+def paginate_templates(candidates, template, page, per_page, title_filter, title_search):
+    """Count and page templates once, even when several joined tags match."""
+    try:
+        per_page = int(per_page)
+    except (TypeError, ValueError):
+        per_page = 25
+    if per_page not in TEMPLATE_PAGE_SIZES:
+        per_page = 25
+
+    if title_search:
+        candidates = candidates.filter(template.title.ilike(f"%{title_search}%"))
+    matching_ids = candidates.with_entities(template.id)
+    query = template.query.filter(template.id.in_(matching_ids.statement))
+    order = template.title if title_filter == "true" else template.last_modif.desc()
+    result = query.order_by(order, template.id).paginate(
+        page=page, per_page=per_page, max_per_page=100, error_out=False,
+    )
+    return result.items, result.pages, result.total
+
+
 def get_all_case_templates():
     return Case_Template.query.all()
 

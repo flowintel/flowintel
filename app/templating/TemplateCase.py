@@ -3,7 +3,6 @@ from typing import List
 import uuid
 
 from flask import current_app
-from sqlalchemy import and_, desc
 
 from app.extensions import db
 from app.db_class.db import *
@@ -16,18 +15,6 @@ from ..custom_tags import custom_tags_core as CustomModel
 from . import common_template_core as CommonModel
 from .TaskTemplateCore import TaskModel
 
-
-
-PER_PAGE_CHOICES = (10, 25, 50, 100)
-
-
-def clamp_per_page(per_page) -> int:
-    """Keep the page size to one of the sizes the lists offer (25 when missing or unknown)."""
-    try:
-        per_page = int(per_page)
-    except (TypeError, ValueError):
-        return 25
-    return per_page if per_page in PER_PAGE_CHOICES else 25
 
 class TemplateCase(CommonAbstract, FilteringAbstract):
     def get_class(self) -> Case_Template:
@@ -183,39 +170,18 @@ class TemplateCase(CommonAbstract, FilteringAbstract):
         self.update_case_time_modification(template)
         
 
-    def build_case_query(self, page, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None, title_filter=None, title_search=None, per_page=25):
-        query, conditions = self._build_sort_query(None, tags, taxonomies, galaxies, clusters, custom_tags)
-
-        if title_filter=='true':
-            query = query.order_by('title')
-        else:
-            query = query.order_by(desc('last_modif'))
-        if title_search:
-            conditions.append(Case_Template.title.ilike(f"%{title_search}%"))
-
-        return query.filter(and_(*conditions)).paginate(page=page, per_page=clamp_per_page(per_page), max_per_page=100)
-
-    def sort_cases(self, page, title_filter, taxonomies=[], galaxies=[], tags=[], clusters=[], custom_tags=[], or_and_taxo="true", or_and_galaxies="true", title_search=None, per_page=25):
-        """Return (items, nb_pages, total)."""
-        if tags or taxonomies or galaxies or clusters or custom_tags:
-            cases = self.build_case_query(page, tags, taxonomies, galaxies, clusters, custom_tags, title_filter, title_search, per_page)
-            nb_pages = cases.pages
-            total = cases.total
-            cases = self._sort(cases, taxonomies, galaxies, tags, clusters, or_and_taxo, or_and_galaxies)
-        else:
-            query = Case_Template.query
-            if title_filter == 'true':
-                query = query.order_by('title')
-            else:
-                query = query.order_by(desc('last_modif'))
-            if title_search:
-                query = query.filter(Case_Template.title.ilike(f"%{title_search}%"))
-            cases = query.paginate(page=page, per_page=clamp_per_page(per_page), max_per_page=100)
-            nb_pages = cases.pages
-            total = cases.total
-        return cases, nb_pages, total
-    
-
+    def sort_cases(
+        self, page, title_filter, taxonomies=None, galaxies=None, tags=None, clusters=None,
+        custom_tags=None, or_and_taxo="true", or_and_galaxies="true", title_search=None, per_page=25,
+    ):
+        query, conditions = self._build_sort_query(
+            tags=tags, taxonomies=taxonomies, galaxies=galaxies, clusters=clusters,
+            custom_tags=custom_tags, match_all_tags=or_and_taxo == "false",
+            match_all_clusters=or_and_galaxies == "false",
+        )
+        return CommonModel.paginate_templates(
+            query.filter(*conditions), Case_Template, page, per_page, title_filter, title_search,
+        )
 
     def add_task_case_template(self, form_dict, cid):
         count_task = len(Case_Task_Template.query.filter_by(case_id=cid).all())

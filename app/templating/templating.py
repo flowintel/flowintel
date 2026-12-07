@@ -262,17 +262,10 @@ def get_page_case_templates():
     if custom_tags:
         custom_tags = ast.literal_eval(custom_tags)
 
-    templates, nb_pages, total = TemplateModel.sort_cases(page, 
-                                        title_filter, 
-                                        taxonomies,
-                                        galaxies, 
-                                        tags, 
-                                        clusters, 
-                                        custom_tags,
-                                        or_and_taxo, 
-                                        or_and_galaxies,
-                                        q,
-                                        per_page=request.args.get('per_page', 25, type=int))
+    templates, nb_pages, total = TemplateModel.sort_cases(
+        page, title_filter, taxonomies, galaxies, tags, clusters, custom_tags,
+        or_and_taxo, or_and_galaxies, q, per_page=request.args.get('per_page', 25, type=int),
+    )
 
     templates_list = list()
     for template in templates:
@@ -405,24 +398,12 @@ def get_page_task_templates():
     if custom_tags:
         custom_tags = ast.literal_eval(custom_tags)
 
-    templates, nb_pages, total = TaskModel.sort_tasks(page, 
-                                                title_filter, 
-                                                taxonomies, 
-                                                galaxies, 
-                                                tags, 
-                                                clusters,
-                                                custom_tags,
-                                                or_and_taxo, 
-                                                or_and_galaxies,
-                                                q,
-                                                per_page=request.args.get('per_page', 25, type=int))
-
-    if templates:
-        templates_list = list()
-        for template in templates:
-            templates_list.append(TemplateModel.regroup_task_info(template, current_user))
-        return {"templates": templates_list, "nb_pages": nb_pages, "total": total}
-    return {"message": "Template not found"}
+    templates, nb_pages, total = TaskModel.sort_tasks(
+        page, title_filter, taxonomies, galaxies, tags, clusters, custom_tags,
+        or_and_taxo, or_and_galaxies, q, per_page=request.args.get('per_page', 25, type=int),
+    )
+    templates_list = [TemplateModel.regroup_task_info(template, current_user) for template in templates]
+    return {"templates": templates_list, "nb_pages": nb_pages, "total": total}
 
 
 @templating_blueprint.route("/get_task_by_case/<cid>", methods=['GET'])

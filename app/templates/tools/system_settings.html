@@ -70,10 +70,10 @@
     </span>
 {{ _val_close() }}
 <span v-else class="d-inline-flex align-items-center">
-    <span class="ss-edit" @keydown.enter.prevent="saveEdit('{{ key }}')" @keydown.esc.prevent="cancelEdit('{{ key }}')">
+    <span class="ss-edit" @keydown.esc.prevent="cancelEdit('{{ key }}')">
         <span class="ss-bool">
-            <button type="button" data-ss-focus="{{ key }}" :class="{ 'is-on-true': editValues.{{ key }} }" @click="editValues.{{ key }} = true">True</button>
-            <button type="button" :class="{ 'is-on-false': !editValues.{{ key }} }" @click="editValues.{{ key }} = false">False</button>
+            <button type="button" data-ss-focus="{{ key }}" :aria-pressed="editValues.{{ key }}" :class="{ 'is-on-true': editValues.{{ key }} }" @click="editValues.{{ key }} = true">True</button>
+            <button type="button" :aria-pressed="!editValues.{{ key }}" :class="{ 'is-on-false': !editValues.{{ key }} }" @click="editValues.{{ key }} = false">False</button>
         </span>
         {{ _edit_btns(key) }}
     </span>

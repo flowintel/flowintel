@@ -13,57 +13,6 @@
         setTimeout(() => t.remove(), 4500)
     }
 
-    // Confetti burst from a point
-    function burst(x, y) {
-        if (reduce) return
-        const c = document.createElement('canvas')
-        c.width = innerWidth; c.height = innerHeight
-        c.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1999'
-        document.body.appendChild(c)
-        const g = c.getContext('2d'), cols = ['#1f3763', '#8fa8d8', '#198754', '#ffc107', '#dc3545', '#0dcaf0']
-        const ps = Array.from({ length: 160 }, () => {
-            const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9
-            return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 4, r: 3 + Math.random() * 4,
-                     c: cols[Math.random() * cols.length | 0], s: Math.random() * 6 }
-        })
-        let n = 0
-        ;(function step() {
-            g.clearRect(0, 0, c.width, c.height)
-            for (const p of ps) {
-                p.vy += .25; p.vx *= .99; p.x += p.vx; p.y += p.vy; p.s += .2
-                g.fillStyle = p.c; g.save(); g.translate(p.x, p.y); g.rotate(p.s)
-                g.fillRect(-p.r, -p.r / 2, p.r * 2, p.r); g.restore()
-            }
-            if (++n < 180) requestAnimationFrame(step); else c.remove()
-        })()
-    }
-
-    // Sidebar logo: several quick clicks
-    const msgs = [
-        'Are you crazy? You want to crash Flowintel? 🤯',
-        'Stop clicking, the analysts are trying to work! 🕵️',
-        'Incident #0 opened: someone is abusing the logo. 🚨',
-        'Achievement unlocked: logo masher 🏆',
-    ]
-    const brand = document.getElementById('home_link')
-    if (brand) {
-        let count = 0, timer = null
-        brand.addEventListener('click', e => {
-            if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return
-            e.preventDefault()
-            count++
-            clearTimeout(timer)
-            if (count >= 7) {
-                count = 0
-                const r = brand.getBoundingClientRect()
-                burst(r.left + r.width / 2, r.top + r.height / 2)
-                toast(msgs[Math.random() * msgs.length | 0])
-                return
-            }
-            timer = setTimeout(() => { if (count === 1) location.href = brand.href; count = 0 }, 350)
-        })
-    }
-
     // Home page only: ↑↑↓↓←→←→ B A
     if (location.pathname === '/') {
         const seq = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a']

@@ -1,4 +1,5 @@
 import { display_toast } from '../toaster.js'
+import { closeConfirmationModal } from '/static/js/confirm.js'
 import smart_render from '/static/js/components/smart-render.js'
 import long_text from '/static/js/components/long_text.js'
 
@@ -11,28 +12,23 @@ export default {
 	props: {
 		note_template: Object,
 		key_loop: Number,
-		notes_list: Array,
 		can_edit: {
 			type: Boolean,
 			default: true
 		}
 	},
-	setup(props) {
+	emits: ['deleted'],
+	setup(props, { emit }) {
 		const dayjs = window.dayjs
 
-		async function delete_note_template(note_template, notes_array) {
+		async function delete_note_template(note_template) {
 			const res = await fetch("/tools/delete_note_template/" + note_template.id, {
 				method: 'POST',
 				headers: {'X-CSRFToken': $('#csrf_token').val()}
 			})
-			if (await res.status == 200) {
-				let index = notes_array.indexOf(note_template)
-				if (index > -1)
-					notes_array.splice(index, 1)
-
-				var myModalEl = document.getElementById('delete_note_template_modal_' + note_template.id);
-				var modal = bootstrap.Modal.getInstance(myModalEl)
-				modal.hide();
+			if (res.ok) {
+				await closeConfirmationModal(document.getElementById('delete_note_template_modal_' + note_template.id))
+				emit('deleted')
 			}
 			display_toast(res)
 		}
@@ -102,7 +98,7 @@ export default {
 				</div>
 				<div class="modal-footer">
 					<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
-					<button class="btn btn-danger" @click="delete_note_template(note_template, notes_list)">
+					<button class="btn btn-danger" @click="delete_note_template(note_template)">
 						<i class="fa-solid fa-trash me-1"></i> Delete
 					</button>
 				</div>
