@@ -40,7 +40,7 @@ def index():
     can_use_misp = current_user.is_admin() or current_user.is_misp_editor()
     return render_template("analyzer/misp_modules_index.html", case_id=case_id, task_id=task_id, misp_object=misp_object, misp_attribute=misp_attribute, can_use_misp=can_use_misp)
 
-@analyzer_blueprint.route("/misp-modules/result_to_case", methods=['GET', 'POST'])
+@analyzer_blueprint.route("/misp-modules/result_to_case", methods=['POST'])
 @login_required
 @misp_editor_required
 def result_to_case():
@@ -86,7 +86,7 @@ def get_misp_attribute_selected():
     return _selected_json_response("misp_attribute_selected", [])
 
 
-@analyzer_blueprint.route("/misp-modules/manage_notes_selected", methods=['GET', 'POST'])
+@analyzer_blueprint.route("/misp-modules/manage_notes_selected", methods=['POST'])
 @login_required
 @editor_required
 @misp_editor_required
@@ -206,7 +206,7 @@ def misp_module_loading(sid):
         return redirect("/analyzer/misp-modules/result/"+sid)
     return render_template("404.html"), 404
 
-@analyzer_blueprint.route("/misp-modules/loading_status/<sid>", methods=["GET"])
+@analyzer_blueprint.route("/misp-modules/loading_status/<sid>", methods=["POST"])
 @login_required
 def misp_module_loading_status(sid):
     """Loading page waiting for results"""
@@ -253,7 +253,7 @@ def misp_modules_history_data():
     histories, nb_pages = MispModuleModel.get_history(page, current_user)
     return {"history": histories, "nb_pages": nb_pages}
 
-@analyzer_blueprint.route("/misp-modules/delete_history/<huuid>", methods=['GET'])
+@analyzer_blueprint.route("/misp-modules/delete_history/<huuid>", methods=['POST'])
 @login_required
 @misp_editor_required
 def misp_modules_delete_history(huuid):

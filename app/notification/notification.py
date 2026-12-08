@@ -61,7 +61,7 @@ def get_user_notifications():
         user_notif_list.append(notif.to_json())
     return {"notif": user_notif_list}
 
-@notification_blueprint.route("/get_user_notifications_len", methods=['GET'])
+@notification_blueprint.route("/get_user_notifications_len", methods=['POST'])
 @login_required
 def get_user_notifications_len():
     """Return notification for current_user"""
@@ -70,7 +70,7 @@ def get_user_notifications_len():
     return {"notif": len(user_notif)}
 
 
-@notification_blueprint.route("/read_notification/<nid>", methods=['GET'])
+@notification_blueprint.route("/read_notification/<nid>", methods=['POST'])
 @login_required
 def read_notification(nid):
     """Read Notification"""
@@ -86,7 +86,7 @@ def read_notification(nid):
         return {"message": "Error Notification read", "toast_class": "danger-subtle"}, 400
     return {"message":"Notification not found", "toast_class": "danger-subtle"}, 404
 
-@notification_blueprint.route("/delete/<nid>", methods=['GET'])
+@notification_blueprint.route("/delete/<nid>", methods=['POST'])
 @login_required
 def delete_notification(nid):
     """Delete Notification"""
@@ -102,7 +102,7 @@ def delete_notification(nid):
 
 
 
-@notification_blueprint.route("/mark_all_read", methods=['GET'])
+@notification_blueprint.route("/mark_all_read", methods=['POST'])
 @login_required
 def mark_all_read():
     if NotifModel.mark_all_read(current_user):
@@ -110,7 +110,7 @@ def mark_all_read():
     return {"message": "Error Notification all read", "toast_class": "danger-subtle"}, 400
 
 
-@notification_blueprint.route("/mark_password_reset_notifs_as_read/<uid>", methods=['GET'])
+@notification_blueprint.route("/mark_password_reset_notifs_as_read/<uid>", methods=['POST'])
 @login_required
 def mark_password_reset_notifs_as_read(uid):
     """Mark all password reset notifications for a user as read"""

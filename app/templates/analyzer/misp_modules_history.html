@@ -102,6 +102,7 @@
 
 {% block script %}
 <script type="module">
+        import { postWithCsrf } from '/static/js/csrf.js'
         import Pagination from '/static/js/components/pagination.js'
     const { createApp, ref} = Vue
     import {message_list, display_toast} from '/static/js/toaster.js'
@@ -128,7 +129,7 @@
             get_history(1)
 
             async function delete_history(loc_history) {
-                let res = await fetch("/analyzer/misp-modules/delete_history/" + loc_history.uuid)
+                let res = await postWithCsrf("/analyzer/misp-modules/delete_history/" + loc_history.uuid)
                 if(await res.status == 200){
                     let index = history.value.history.indexOf(loc_history)
                     if(index > -1)

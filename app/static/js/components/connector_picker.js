@@ -47,7 +47,8 @@ export default {
             const q = query.value.trim().toLowerCase()
             return all.value
                 .filter(i => !taken.has(String(i.id)))
-                .filter(i => !q || [i.name, i.type, i.url].some(v => (v || '').toLowerCase().includes(q)))
+                .filter(i => !q || [i.name, i.type, i.url, i.sharing_scope, scope_label(i)]
+                    .some(v => (v || '').toLowerCase().includes(q)))
         })
         // options grouped by type, keeping a flat index for the keyboard
         const groups = computed(() => {
@@ -62,6 +63,9 @@ export default {
 
         function icon(type) { return props.icons && props.icons[type] ? '/static/icons/' + props.icons[type] : null }
         function host(url) { try { return new URL(url).host } catch (e) { return url || '' } }
+        function scope_label(instance) {
+            return { global: 'Platform-wide', org: 'Organisation-wide', personal: 'Personal' }[instance.sharing_scope] || ''
+        }
 
         function pick(i) {
             if (!i) return
@@ -105,7 +109,7 @@ export default {
         })
         function focus_input() { open.value = true; input.value && input.value.focus() }
 
-        return { root, input, box, menu, pos, query, open, active, chosen, options, groups, icon, host, pick, remove, on_key, focus_input }
+        return { root, input, box, menu, pos, query, open, active, all, chosen, options, groups, icon, host, scope_label, pick, remove, on_key, focus_input }
     },
     template: `
     <div ref="root" :class="['upick', 'cpick', { 'upick--open': open }]">
@@ -123,7 +127,9 @@ export default {
         <teleport to="body">
         <ul v-if="open" ref="menu" class="upick-menu cpick-menu" role="listbox"
             :style="{ top: pos.top + 'px', left: pos.left + 'px', width: pos.width + 'px' }">
-            <li v-if="!options.length" class="upick-none">[[ query ? 'No instance matches “' + query + '”' : 'Every instance is already linked' ]]</li>
+            <li v-if="!options.length" class="upick-none">
+                [[ query ? 'No instance matches “' + query + '”' : all.length ? 'Every available instance is already selected or linked' : 'No connector instances are available' ]]
+            </li>
             <template v-for="g in groups" :key="g.type">
                 <li class="cpick-group" role="presentation">[[ g.type ]]</li>
                 <li v-for="o in g.items" :key="o.inst.id" :class="['upick-option', { 'is-active': o.idx === active }]" role="option" :aria-selected="o.idx === active"
@@ -131,7 +137,9 @@ export default {
                     <span class="cpick-icon"><img v-if="icon(o.inst.type)" :src="icon(o.inst.type)" alt=""><i v-else class="fa-solid fa-plug"></i></span>
                     <span class="upick-text">
                         <span class="upick-name">[[ o.inst.name ]]</span>
-                        <span class="upick-sub">[[ host(o.inst.url) ]]<template v-if="o.inst.description"> · [[ o.inst.description ]]</template></span>
+                        <span class="upick-sub">
+                            [[ host(o.inst.url) ]]<template v-if="scope_label(o.inst)"> · [[ scope_label(o.inst) ]]</template><template v-if="o.inst.description"> · [[ o.inst.description ]]</template>
+                        </span>
                     </span>
                 </li>
             </template>

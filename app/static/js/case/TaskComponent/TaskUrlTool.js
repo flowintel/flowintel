@@ -1,5 +1,6 @@
 import { use_fold, fold_click } from '/static/js/components/fold.js'
 import empty_state from '/static/js/components/empty_state.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
@@ -133,7 +134,7 @@ export default {
             } else {
                 url = '/case/' + task.case_id + '/task/' + task.id + "/delete_url_tool/" + url_tool_id
             }
-            const res = await fetch(url)
+            const res = await postWithCsrf(url)
 
             if (await res.status == 200) {
                 let loc_i

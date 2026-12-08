@@ -1,14 +1,128 @@
 {% extends 'base.html' %}
 
+{% block head %}
+{{ super() }}
+<style>
+    #nf-board { position: fixed; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity .6s; }
+    #nf-board.is-on { opacity: 1; }
+    .nf-wrap { position: relative; z-index: 1; min-height: calc(100vh - 160px); display: flex; align-items: center; justify-content: center; }
+    .nf-card {
+        text-align: center; max-width: 440px; width: 100%; padding: 2.5rem 2rem 2rem;
+        border: 1px solid var(--bs-border-color); border-radius: 12px; background: var(--bs-body-bg);
+        box-shadow: 0 1px 2px rgba(7,13,71,.06), 0 2px 8px rgba(7,13,71,.06);
+    }
+    [data-bs-theme="dark"] .nf-card { box-shadow: 0 2px 8px rgba(0,0,0,.3); }
+    .nf-code {
+        font-size: 5.5rem; font-weight: 700; line-height: 1; letter-spacing: .04em; margin: 0 0 .75rem;
+        color: var(--fi-accent, #1f3763); user-select: none;
+    }
+    .nf-zero { display: inline-block; transition: transform .25s; }
+    .nf-zero.is-pressing { animation: nf-wobble .22s infinite; }
+    .nf-zero.is-hatched { transform: scale(0); }
+    @keyframes nf-wobble { 0%, 100% { transform: rotate(-7deg); } 50% { transform: rotate(7deg); } }
+    .nf-title { font-size: 1.15rem; font-weight: 600; margin-bottom: .35rem; }
+    .nf-text { color: var(--bs-secondary-color); font-size: .92rem; margin-bottom: 1.25rem; }
+    .nf-hud { font-size: .8rem; color: var(--bs-secondary-color); min-height: 1.3em; margin-bottom: .75rem; }
+    .nf-actions { display: flex; gap: .5rem; justify-content: center; }
+    .nf-actions .btn { border-radius: 8px; }
+    #nf-board.is-on + .nf-wrap .nf-card { background: color-mix(in srgb, var(--bs-body-bg) 55%, transparent); transition: background-color .6s; }
+    @media (prefers-reduced-motion: reduce) { .nf-zero.is-pressing { animation: none; } }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="d-flex align-items-center justify-content-center vh-100">
-    <div class="text-center">
-        <h1 class="display-1 fw-bold">404</h1>
-        <p class="fs-3"> <span class="text-danger">Opps!</span> Page not found.</p>
-        <p class="lead">
-            The page you're looking for doesn't exist.
-            </p>
-        <a href="/" class="btn btn-primary">Go home</a>
+<canvas id="nf-board"></canvas>
+<div class="nf-wrap">
+    <div class="nf-card">
+        <div class="nf-code">4<span class="nf-zero" id="nf-zero">0</span>4</div>
+        <div class="nf-title">Page not found</div>
+        <div class="nf-text">The page you're looking for doesn't exist or has been moved.</div>
+        <div class="nf-hud" id="nf-hud"></div>
+        <div class="nf-actions">
+            <button type="button" class="btn btn-outline-secondary" onclick="history.back()"><i class="fa-solid fa-arrow-left me-1"></i> Back</button>
+            <a href="/" class="btn btn-primary"><i class="fa-solid fa-house me-1"></i> Go home</a>
+        </div>
     </div>
 </div>
+{% endblock %}
+
+{% block script %}
+{{ super() }}
+<script>
+(function () {
+    // Hold the middle digit. Delegated: Vue re-renders the content after this runs.
+    const $ = id => document.getElementById(id)
+    let hold = null, game = false
+
+    document.addEventListener('pointerdown', e => {
+        if (game || !e.target.closest || !e.target.closest('#nf-zero')) return
+        e.preventDefault()
+        // 2 s of nothing, then it shakes, then 2 s more
+        hold = setTimeout(() => {
+            $('nf-zero').classList.add('is-pressing')
+            hold = setTimeout(() => { $('nf-zero').classList.replace('is-pressing', 'is-hatched'); game = true; start() }, 2000)
+        }, 2000)
+    })
+    const release = () => { clearTimeout(hold); const z = $('nf-zero'); if (z) z.classList.remove('is-pressing') }
+    document.addEventListener('pointerup', release)
+    document.addEventListener('pointercancel', release)
+
+    function start() {
+        const cv = $('nf-board'), g = cv.getContext('2d'), hud = $('nf-hud')
+        const css = getComputedStyle(document.body)
+        const accent = css.getPropertyValue('--fi-accent').trim() || '#1f3763'
+        const grid = css.getPropertyValue('--bs-border-color-translucent').trim() || 'rgba(0,0,0,.08)'
+        const S = 24
+        let W, H
+        const fit = () => { cv.width = innerWidth; cv.height = innerHeight; W = Math.floor(cv.width / S); H = Math.floor(cv.height / S) }
+        fit()
+        const cx = W >> 1, cy = H >> 1
+        let snake = [{ x: cx, y: cy }, { x: cx - 1, y: cy }, { x: cx - 2, y: cy }]
+        let dir = { x: 1, y: 0 }, next = dir, food, score = 0, speed = 120, timer
+        const best = +(localStorage.getItem('fi-nf-best') || 0)
+        const place = () => { do { food = { x: Math.random() * W | 0, y: Math.random() * H | 0 } } while (snake.some(p => p.x === food.x && p.y === food.y)) }
+        const show = msg => hud.textContent = msg || `Score ${score} · best ${Math.max(best, score)} · arrows to move, Esc to stop`
+        place(); show(); cv.classList.add('is-on')
+
+        const onResize = () => { fit(); if (food.x >= W || food.y >= H) place(); if (snake.some(p => p.x >= W || p.y >= H)) stop('The board shrank under the snake.') }
+        const keys = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }
+        const onKey = e => {
+            if (e.key === 'Escape') return stop('Back to the missing page.')
+            const k = keys[e.key]; if (!k) return
+            e.preventDefault()
+            if (k[0] !== -dir.x || k[1] !== -dir.y) next = { x: k[0], y: k[1] }
+        }
+        addEventListener('keydown', onKey)
+        addEventListener('resize', onResize)
+
+        const cell = (x, y, pad, r) => { g.beginPath(); g.roundRect(x * S + pad, y * S + pad, S - pad * 2, S - pad * 2, r); g.fill() }
+        function draw() {
+            g.clearRect(0, 0, cv.width, cv.height)
+            g.strokeStyle = grid; g.lineWidth = 1
+            for (let x = 0; x <= W; x++) { g.beginPath(); g.moveTo(x * S + .5, 0); g.lineTo(x * S + .5, H * S); g.stroke() }
+            for (let y = 0; y <= H; y++) { g.beginPath(); g.moveTo(0, y * S + .5); g.lineTo(W * S, y * S + .5); g.stroke() }
+            g.fillStyle = 'rgba(220,53,69,.85)'; cell(food.x, food.y, 6, 6)
+            g.fillStyle = accent
+            snake.forEach((p, i) => { g.globalAlpha = Math.max(.3, .9 - i * .02); cell(p.x, p.y, 2, 6) })
+            g.globalAlpha = 1
+        }
+        function step() {
+            dir = next
+            const h = { x: snake[0].x + dir.x, y: snake[0].y + dir.y }
+            if (h.x < 0 || h.y < 0 || h.x >= W || h.y >= H || snake.some(p => p.x === h.x && p.y === h.y))
+                return stop(`Game over: ${score}. ${score > best ? 'New record! 🏆' : 'The page is still missing, though.'}`)
+            snake.unshift(h)
+            if (h.x === food.x && h.y === food.y) { score++; place(); show(); speed = Math.max(60, speed - 3) } else snake.pop()
+            draw(); timer = setTimeout(step, speed)
+        }
+        function stop(msg) {
+            clearTimeout(timer); removeEventListener('keydown', onKey); removeEventListener('resize', onResize)
+            if (score > best) localStorage.setItem('fi-nf-best', score)
+            cv.classList.remove('is-on'); show(msg)
+            setTimeout(() => { g.clearRect(0, 0, cv.width, cv.height); hud.textContent = ''; $('nf-zero').classList.remove('is-hatched'); game = false }, 4000)
+        }
+        draw(); timer = setTimeout(step, 400)
+    }
+})()
+</script>
 {% endblock %}

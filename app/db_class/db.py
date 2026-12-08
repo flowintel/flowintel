@@ -12,7 +12,9 @@ from flask_login import  UserMixin, AnonymousUserMixin
 # TEXT in mariadb ~64kB max
 # To enhance portability, we use the LONGTEXT variant on mariaDB whenever a TEXT is declared in Postgres
 # when the text might be longer than 64kB
+from sqlalchemy import case as sql_case
 from sqlalchemy.dialects.mysql import LONGTEXT
+from sqlalchemy.ext.hybrid import hybrid_property
 
 from app.extensions import db, login_manager
 from app.utils.themes import THEMES
@@ -646,15 +648,55 @@ class Role(db.Model):
             "importer": self.importer
         }
 
+class File_Folder(db.Model):
+    """A folder of the file manager, for the files of a case (case_id) or of a task (task_id).
+    parent_id empty = at the root. Deleting a folder is done by files_core (move up or delete all)."""
+    id = db.Column(db.Integer, primary_key=True, autoincrement=True)
+    uuid = db.Column(db.String(36), index=True, unique=True, default=lambda: str(uuid.uuid4()))
+    name = db.Column(db.String(255), nullable=False)
+    parent_id = db.Column(db.Integer, db.ForeignKey('file__folder.id', ondelete="CASCADE"), nullable=True, index=True)
+    case_id = db.Column(db.Integer, db.ForeignKey(FK_CASE_ID, ondelete="CASCADE"), nullable=True, index=True)
+    task_id = db.Column(db.Integer, db.ForeignKey(FK_TASK_ID, ondelete="CASCADE"), nullable=True, index=True)
+    creation_date = db.Column(db.DateTime, default=lambda: datetime.datetime.now(tz=datetime.timezone.utc))
+    created_by = db.Column(db.Integer, nullable=True)
+
+    def to_json(self):
+        return {
+            "id": self.id,
+            "uuid": self.uuid,
+            "name": self.name,
+            "parent_id": self.parent_id,
+            "case_id": self.case_id,
+            "task_id": self.task_id,
+            "creation_date": self.creation_date.strftime('%Y-%m-%d %H:%M:%S') if self.creation_date else None,
+        }
+
+
 class File(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
-    name = db.Column(db.String(64), index=True)
+    name = db.Column(db.String(255), index=True)
+    folder_id = db.Column(db.Integer, db.ForeignKey('file__folder.id', ondelete="SET NULL"), nullable=True, index=True)
     task_id = db.Column(db.Integer, db.ForeignKey(FK_TASK_ID, ondelete="CASCADE"), nullable=True)
     case_id = db.Column(db.Integer, db.ForeignKey(FK_CASE_ID, ondelete="CASCADE"), nullable=True)
     uuid = db.Column(db.String(36), index=True, unique=True)
     upload_date = db.Column(db.DateTime, nullable=True)
     file_size = db.Column(db.Integer, nullable=True)
     file_type = db.Column(db.String(100), nullable=True)
+    is_note_image = db.Column(db.Boolean, nullable=False, server_default=db.false())
+    note_draft_token_digest = db.Column(db.String(64), nullable=True)
+    note_draft_expires_at = db.Column(db.DateTime, nullable=True, index=True)
+    note_image_previous_owner = db.Column(db.JSON(none_as_null=True), nullable=True)
+    note_image_listed = db.Column(db.Boolean, nullable=False, server_default=db.false())
+    note_image_source = db.Column(db.String(68), nullable=True)
+
+    @hybrid_property
+    def is_listed(self):
+        return not self.is_note_image or self.note_image_listed
+
+    @is_listed.expression
+    def is_listed(cls):
+        return db.or_(cls.is_note_image.is_(False), cls.note_image_listed.is_(True))
+
     def to_json(self):
         return {
             "id": self.id, 
@@ -664,7 +706,8 @@ class File(db.Model):
             "uuid": self.uuid,
             "upload_date": self.upload_date.strftime('%Y-%m-%d %H:%M:%S') if self.upload_date else "Unknown",
             "file_size": self.file_size if self.file_size is not None else "Unknown",
-            "file_type": self.file_type if self.file_type else "Unknown"
+            "file_type": self.file_type if self.file_type else "Unknown",
+            "folder_id": self.folder_id
         }
 
 class Status(db.Model):
@@ -1347,8 +1390,24 @@ class Connector_Instance(db.Model):
     sharing_scope = db.Column(db.String(20), index=True, nullable=False, default="personal", server_default="personal")
     read_only = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
+    @hybrid_property
+    def effective_sharing_scope(self):
+        if self.sharing_scope in {"personal", "org", "global"}:
+            return self.sharing_scope
+        if self.shared_org_id is not None:
+            return "org"
+        return "global" if self.global_api_key else "personal"
+
+    @effective_sharing_scope.expression
+    def effective_sharing_scope(cls):
+        return sql_case(
+            (cls.sharing_scope.in_(("personal", "org", "global")), cls.sharing_scope),
+            (cls.shared_org_id.is_not(None), "org"),
+            (cls.global_api_key != "", "global"),
+            else_="personal",
+        )
+
     def to_json(self):
-        sharing_scope = self.sharing_scope or "personal"
         json_dict = {
             "id": self.id,
             "name": self.name,
@@ -1358,7 +1417,7 @@ class Connector_Instance(db.Model):
             "connector_id": self.connector_id,
             "global_api_key": True if self.global_api_key else False,
             "shared_org_id": self.shared_org_id,
-            "sharing_scope": sharing_scope,
+            "sharing_scope": self.effective_sharing_scope,
             "read_only": self.read_only
         }
         return json_dict

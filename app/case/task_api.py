@@ -3,7 +3,7 @@ from flask import request
 from flask_restx import Namespace, Resource
 
 from app.extensions import db
-from app.db_class.db import Case, User
+from app.db_class.db import Case, File, User
 
 from ..decorators import api_required, editor_required
 from ..utils import utils
@@ -387,7 +387,7 @@ class DownloadFile(Resource):
             if not check_user_private_case(CommonModel.get_case(task.case_id), request.headers):
                 return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
             
-            file_list = [file.to_json() for file in task.files]
+            file_list = [file.to_json() for file in task.files.filter(File.is_listed)]
             return {"files": file_list}, 200
         return {"message": "Task Not found"}, 404
 

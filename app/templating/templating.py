@@ -164,7 +164,7 @@ def edit_case(cid):
         return render_template("templating/edit_case_template.html", form=form, description=template.description)
     return render_template("404.html")
 
-@templating_blueprint.route("/case/edit_tags/<cid>", methods=['GET','POST'])
+@templating_blueprint.route("/case/edit_tags/<cid>", methods=['POST'])
 @login_required
 @template_editor_required
 def edit_case_tags(cid):
@@ -262,23 +262,17 @@ def get_page_case_templates():
     if custom_tags:
         custom_tags = ast.literal_eval(custom_tags)
 
-    templates, nb_pages = TemplateModel.sort_cases(page, 
-                                        title_filter, 
-                                        taxonomies,
-                                        galaxies, 
-                                        tags, 
-                                        clusters, 
-                                        custom_tags,
-                                        or_and_taxo, 
-                                        or_and_galaxies,
-                                        q)
+    templates, nb_pages, total = TemplateModel.sort_cases(
+        page, title_filter, taxonomies, galaxies, tags, clusters, custom_tags,
+        or_and_taxo, or_and_galaxies, q, per_page=request.args.get('per_page', 25, type=int),
+    )
 
     templates_list = list()
     for template in templates:
         loc_template = template.to_json(current_user)
         loc_template["current_user_permission"] = CommonModel.get_role(current_user).to_json()
         templates_list.append(loc_template)
-    return {"templates": templates_list, "nb_pages": nb_pages}
+    return {"templates": templates_list, "nb_pages": nb_pages, "total": total}
 
 
 @templating_blueprint.route("/get_case_template/<cid>", methods=['GET'])
@@ -324,7 +318,7 @@ def add_connector(tid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/connectors/<ctid>/remove_connector", methods=['GET'])
+@templating_blueprint.route("/connectors/<ctid>/remove_connector", methods=['POST'])
 @login_required
 @template_editor_required
 def remove_connector(ctid):
@@ -404,23 +398,12 @@ def get_page_task_templates():
     if custom_tags:
         custom_tags = ast.literal_eval(custom_tags)
 
-    templates, nb_pages = TaskModel.sort_tasks(page, 
-                                                title_filter, 
-                                                taxonomies, 
-                                                galaxies, 
-                                                tags, 
-                                                clusters,
-                                                custom_tags,
-                                                or_and_taxo, 
-                                                or_and_galaxies,
-                                                q)
-
-    if templates:
-        templates_list = list()
-        for template in templates:
-            templates_list.append(TemplateModel.regroup_task_info(template, current_user))
-        return {"templates": templates_list, "nb_pages": nb_pages}
-    return {"message": "Template not found"}
+    templates, nb_pages, total = TaskModel.sort_tasks(
+        page, title_filter, taxonomies, galaxies, tags, clusters, custom_tags,
+        or_and_taxo, or_and_galaxies, q, per_page=request.args.get('per_page', 25, type=int),
+    )
+    templates_list = [TemplateModel.regroup_task_info(template, current_user) for template in templates]
+    return {"templates": templates_list, "nb_pages": nb_pages, "total": total}
 
 
 @templating_blueprint.route("/get_task_by_case/<cid>", methods=['GET'])
@@ -449,7 +432,7 @@ def get_case_templates_using_task_template(tid):
     return {"message":"Template not found", "toast_class": "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/case/<cid>/remove_task/<tid>", methods=['GET'])
+@templating_blueprint.route("/case/<cid>/remove_task/<tid>", methods=['POST'])
 @login_required
 @template_editor_required
 def remove_task(cid, tid):
@@ -530,7 +513,7 @@ def modif_note_case(cid):
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/task/<tid>/create_note", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/create_note", methods=['POST'])
 @login_required
 @template_editor_required
 def task_create_note(tid):
@@ -540,7 +523,7 @@ def task_create_note(tid):
         return {"note": res_note.to_json(), "message": "Note created", "toast_class": "success-subtle"}, 200
     return {"message": "Error create note", "toast_class": "danger-subtle"}, 400
 
-@templating_blueprint.route("/task/<tid>/delete_note", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/delete_note", methods=['POST'])
 @login_required
 @template_editor_required
 def task_delete_note(tid):
@@ -627,7 +610,7 @@ def get_galaxies_task(tid):
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
 
-@templating_blueprint.route("/case/<cid>/change_order/<tid>", methods=['GET', 'POST'])
+@templating_blueprint.route("/case/<cid>/change_order/<tid>", methods=['POST'])
 @login_required
 @template_editor_required
 def change_order(cid, tid):
@@ -778,7 +761,7 @@ def edit_subtask(tid, sid):
         return {"message": "Need to pass 'description", 'toast_class': "warning-subtle"}, 400
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
-@templating_blueprint.route("/task/<tid>/delete_subtask/<sid>", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/delete_subtask/<sid>", methods=['POST'])
 @login_required
 @template_editor_required
 def delete_subtask(tid, sid):
@@ -826,7 +809,7 @@ def edit_url_tool(tid, utid):
         return {"message": "Need to pass 'name", 'toast_class': "warning-subtle"}, 400
     return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
 
-@templating_blueprint.route("/task/<tid>/delete_url_tool/<utid>", methods=['GET'])
+@templating_blueprint.route("/task/<tid>/delete_url_tool/<utid>", methods=['POST'])
 @login_required
 @template_editor_required
 def delete_url_tool(tid, utid):
@@ -1545,13 +1528,49 @@ def repository_entries(rid):
     return _annotate_local_grouped([e.to_json() for e in entries]), 200
 
 
+# Format of a template file in a repository: the same JSON as the "Download" of a template
+# (Case_Template.download / Task_Template.download), shown in the repositories page.
+_EXAMPLE_TASK_TEMPLATE = {
+    "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx",
+    "title": "Collect the logs",
+    "description": "Gather the logs of the affected hosts.",
+    "time_required": "2h",
+    "version": 1,
+    "creation_date": "2026-01-01 10:00",
+    "notes": [{"note": "List of the hosts to check: ...", "template_uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx", "creation_date": "2026-01-01 10:00"}],
+    "subtasks": [{"description": "Export the firewall logs"}, {"description": "Export the proxy logs"}],
+    "urls_tools": [{"name": "https://example.org/log-collector"}],
+    "tags": ["tlp:amber"],
+    "clusters": [{"name": "Phishing", "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx", "version": 1,
+                  "description": "...", "meta": "{}", "tag": "misp-galaxy:mitre-attack-pattern=\"Phishing - T1566\""}],
+    "custom_tags": [{"name": "forensics", "color": "#1f3763", "icon": "fa-solid fa-magnifying-glass", "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx"}],
+}
+
+_EXAMPLE_CASE_TEMPLATE = {
+    "uuid": "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx",
+    "title": "Phishing investigation",
+    "description": "Steps to handle a reported phishing email.",
+    "time_required": "1d",
+    "notes": "Markdown notes of the case.",
+    "version": 1,
+    "creation_date": "2026-01-01 10:00",
+    "tags": ["tlp:amber"],
+    "clusters": [],
+    "custom_tags": [],
+    "tasks_template": [_EXAMPLE_TASK_TEMPLATE],
+}
+
+
 @templating_blueprint.route("/repositories", methods=['GET'])
 @login_required
 @template_editor_required
 def repositories_index():
     """View all template repositories"""
     manifest_json = json.dumps(current_app.config.get("REPOSITORY_MANIFEST", {}), indent=4)
-    return render_template("templating/repositories.html", manifest_json=manifest_json)
+    case_template_json = json.dumps(_EXAMPLE_CASE_TEMPLATE, indent=4)
+    task_template_json = json.dumps(_EXAMPLE_TASK_TEMPLATE, indent=4)
+    return render_template("templating/repositories.html", manifest_json=manifest_json,
+                           case_template_json=case_template_json, task_template_json=task_template_json)
 
 
 @templating_blueprint.route("/repositories/scan", methods=['GET'])

@@ -64,15 +64,53 @@ def bump_event_timestamp(event):
     return event
 
 
-def create_extended_event(misp, base_event, title):
+def event_creation_options(instance, payload, default_info):
+    """Validate metadata for a new event before making any MISP writes."""
+    payload = payload or {}
+    for flag in ("create_extended_event", "update_existing_only"):
+        if flag in payload and type(payload[flag]) is not bool:
+            raise ValueError(f"{flag} must be a boolean")
+    if instance.get("identifier") and not payload.get("create_extended_event"):
+        if {"event_info", "distribution", "sharing_group_id"} & payload.keys():
+            raise ValueError("Event Info and distribution can only be set when creating a MISP event")
+    info = payload.get("event_info", default_info)
+    if not isinstance(info, str) or not info.strip() or len(info.strip()) > 255:
+        raise ValueError("MISP event Info must contain between 1 and 255 characters")
+    options = {"info": info.strip()}
+    if "distribution" in payload:
+        distribution = payload["distribution"]
+        if type(distribution) is not int or distribution not in range(5):
+            raise ValueError("Invalid MISP event distribution")
+        options["distribution"] = distribution
+    group_id = payload.get("sharing_group_id")
+    if options.get("distribution") == 4:
+        if type(group_id) is not int or group_id <= 0:
+            raise ValueError("Choose a valid MISP sharing group")
+        options["sharing_group_id"] = group_id
+    elif group_id is not None:
+        raise ValueError("A sharing group requires Sharing group distribution")
+    return options
+
+
+def new_event(options):
+    return MISPEvent(**({"distribution": 0} | options))
+
+
+def create_extended_event(misp, base_event, options):
     """Create a new event extending the provided base event."""
     base_extends_uuid = getattr(base_event, "extends_uuid", None) or (base_event.get("extends_uuid") if hasattr(base_event, "get") else None)
     if base_extends_uuid:
         return {"message": "The current MISP event is already an extended event"}
 
-    extended_event = MISPEvent()
-    extended_event.uuid = str(uuid.uuid4())
-    extended_event.info = title
+    # Older callers may extend an event without proposing a distribution.
+    # In that case carry both values from the base, including distribution 0.
+    if "distribution" not in options:
+        distribution = base_event.get("distribution")
+        if distribution is not None:
+            options = options | {"distribution": distribution}
+            if str(distribution) == "4":
+                options["sharing_group_id"] = base_event.get("sharing_group_id")
+    extended_event = new_event(options)
 
     base_uuid = getattr(base_event, "uuid", None) or (base_event.get("uuid") if hasattr(base_event, "get") else None)
     if base_uuid:
@@ -85,10 +123,6 @@ def create_extended_event(misp, base_event, title):
     base_analysis = getattr(base_event, "analysis", None) or (base_event.get("analysis") if hasattr(base_event, "get") else None)
     if base_analysis is not None:
         extended_event.analysis = base_analysis
-
-    base_distribution = getattr(base_event, "distribution", None) or (base_event.get("distribution") if hasattr(base_event, "get") else None)
-    if base_distribution is not None:
-        extended_event.distribution = base_distribution
 
     return misp.add_event(extended_event, pythonify=True)
 
@@ -495,106 +529,9 @@ def _summarize_misp_result(res):
     return type(res).__name__
 
 
-def handler(instance, case, user, case_model=None, db_session=None, payload=None):
-    """
-    instance: name, url, description, uuid, connector_id, api_key, identifier
-
-    case: id, uuid, title, description, creation_date, last_modif, status_id, status, completed, owner_org_id
-          org_name, org_uuid, recurring_type, deadline, finish_date, tasks, clusters, connectors
-
-    case["tasks"]: id, uuid, title, description, url, notes, creation_date, last_modif, case_id, status_id, status,
-                   completed, deadline, finish_date, tags, clusters, connectors
-
-    user: id, first_name, last_name, email, role_id, password_hash, api_key, org_id
-
-    payload: optional dict; conflict follow-ups may pass local ID selectors for targeted syncs
-    """
-    try:
-        misp = PyMISP(instance["url"], instance["api_key"], ssl=misp_ssl(), timeout=20)
-    except Exception:
-        return {"message": "Error connecting to MISP"}
-    flag = False
-    object_uuid_list = {}
-    create_extended = bool(payload and payload.get("create_extended_event"))
-    base_event = None
-    selected_object_attr_ids = set()
-    if payload and isinstance(payload.get("selected_object_attributes"), list):
-        selected_object_attr_ids = set(str(i) for i in payload["selected_object_attributes"])
-
-    # Optional filter: only send objects whose id is in selected_objects
-    objects = case["objects"]
-    if payload and isinstance(payload.get("selected_objects"), list):
-        selected_ids = set(str(i) for i in payload["selected_objects"])
-        objects = [o for o in objects if str(o.get("object_id", o.get("id", ""))) in selected_ids]
-    if selected_object_attr_ids:
-        filtered_objects = []
-        for obj in objects:
-            object_attrs = [attr for attr in obj.get("attributes", []) if str(attr.get("id", "")) in selected_object_attr_ids]
-            if object_attrs:
-                obj_copy = dict(obj)
-                obj_copy["attributes"] = object_attrs
-                filtered_objects.append(obj_copy)
-        objects = filtered_objects
-
+def sync_standalone_attributes(misp, event, standalone_attrs):
     details = []
-    if create_extended and not instance.get("identifier"):
-        return {"message": "Cannot create an extended event without a current MISP event identifier"}
-
-    if "identifier" in instance and instance["identifier"]:
-        event = misp.get_event(instance["identifier"], pythonify=True)
-        if 'errors' in event:
-            if create_extended:
-                return {"message": "Current MISP event not found; cannot create an extended event"}
-            flag = True
-        elif create_extended:
-            base_event = event
-            flag = True
-        else:
-            details, object_uuid_list = all_object_to_misp(misp, event, objects, object_uuid_list, selected_object_attr_ids)
-
-    ## No identifier for this connector or the event doesn't exist anymore
-    else: 
-        flag = True
-
-    ## Event doesn't exist
-    if flag:
-        if create_extended and base_event is not None:
-            event = create_extended_event(misp, base_event, f"Case: {case['title']}")
-            if isinstance(event, dict) and event.get("message"):
-                return event
-        else:
-            event = MISPEvent()
-            event.uuid = str(uuid.uuid4())
-            event.info = f"Case: {case['title']}"  # Required
-            event = misp.add_event(event, pythonify=True)
-
-        for object in objects:
-            res, object_uuid_list = manage_object_creation(misp, event, object, object_uuid_list)
-            if "errors" in res:
-                details.append({"name": object.get("name", ""), "status": "error", "error": str(res.get("errors", "creation failed"))})
-            else:
-                details.append({"name": object.get("name", ""), "status": "success", "error": None})
-
-    if "errors" in event:
-        return {"message": event.get("errors", "Error with MISP event")}
-
-    # Mirror any 'report'-template objects as MISP EventReports on the same event.
-    try:
-        _sync_report_event_reports(misp, event, objects)
-    except Exception as exc:
-        logger.warning("Could not mirror report objects as MISP event reports: %s", exc)
-
-    # Let the module handle its own DB storage
-    if case_model and object_uuid_list:
-        case_model.result_misp_object_module(object_uuid_list, instance["id"], case["id"])
-
-    # Handle standalone attributes
     standalone_attr_uuid_list = []
-    standalone_attrs = case.get("standalone_attributes", [])
-    if payload and isinstance(payload.get("selected_standalone_attrs"), list):
-        selected_sa_ids = set(str(i) for i in payload["selected_standalone_attrs"])
-        standalone_attrs = [a for a in standalone_attrs if str(a.get("id", "")) in selected_sa_ids]
-
     for sa in standalone_attrs:
         try:
             misp_attr = MISPAttribute()
@@ -602,6 +539,7 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
             misp_attr.value = sa["value"]
             misp_attr.comment = sa.get("comment") or ""
             misp_attr.to_ids = sa.get("ids_flag") or False
+            misp_attr.distribution = 5
             misp_attr.disable_correlation = sa.get("disable_correlation") or False
             if sa.get("first_seen"):
                 misp_attr.first_seen = sa["first_seen"]
@@ -640,6 +578,131 @@ def handler(instance, case, user, case_model=None, db_session=None, payload=None
             details.append({"name": f"attr:{sa['type']}", "status": "success", "error": None})
         except Exception as e:
             details.append({"name": f"attr:{sa.get('type','?')}", "status": "error", "error": str(e)})
+
+    return details, standalone_attr_uuid_list
+
+
+def handler(instance, case, user, case_model=None, db_session=None, payload=None):
+    """
+    instance: name, url, description, uuid, connector_id, api_key, identifier
+
+    case: id, uuid, title, description, creation_date, last_modif, status_id, status, completed, owner_org_id
+          org_name, org_uuid, recurring_type, deadline, finish_date, tasks, clusters, connectors
+
+    case["tasks"]: id, uuid, title, description, url, notes, creation_date, last_modif, case_id, status_id, status,
+                   completed, deadline, finish_date, tags, clusters, connectors
+
+    user: id, first_name, last_name, email, role_id, password_hash, api_key, org_id
+
+    payload: optional dict; conflict follow-ups may pass local ID selectors for targeted syncs
+    """
+    payload = payload or {}
+    if "selected_case_fields" in payload or "selected_tasks" in payload:
+        return {"message": "Use the selective case and task exporter for case fields and tasks"}
+    selection_keys = {"selected_objects", "selected_object_attributes", "selected_standalone_attrs"} & payload.keys()
+    default_info = "Flowintel export" if selection_keys else f"Case: {case['title']}"[:255]
+    try:
+        event_options = event_creation_options(instance, payload, default_info)
+    except ValueError as exc:
+        return {"message": str(exc)}
+    for selection in selection_keys:
+        if selection in payload and not isinstance(payload[selection], list):
+            return {"message": "Invalid MISP object or attribute selection"}
+
+    try:
+        misp = PyMISP(instance["url"], instance["api_key"], ssl=misp_ssl(), timeout=20)
+    except Exception:
+        return {"message": "Error connecting to MISP"}
+    flag = False
+    object_uuid_list = {}
+    create_extended = bool(payload and payload.get("create_extended_event"))
+    base_event = None
+    selected_object_attr_ids = set()
+    if payload and isinstance(payload.get("selected_object_attributes"), list):
+        selected_object_attr_ids = set(str(i) for i in payload["selected_object_attributes"])
+
+    # Optional filter: only send objects whose id is in selected_objects
+    objects = case["objects"]
+    if "selected_objects" in payload:
+        selected_ids = set(str(i) for i in payload["selected_objects"])
+        objects = [o for o in objects if str(o.get("object_id", o.get("id", ""))) in selected_ids]
+    elif selection_keys == {"selected_standalone_attrs"}:
+        objects = []
+    if "selected_object_attributes" in payload:
+        filtered_objects = []
+        for obj in objects:
+            object_attrs = [attr for attr in obj.get("attributes", []) if str(attr.get("id", "")) in selected_object_attr_ids]
+            if object_attrs:
+                obj_copy = dict(obj)
+                obj_copy["attributes"] = object_attrs
+                filtered_objects.append(obj_copy)
+        objects = filtered_objects
+
+    standalone_attrs = case.get("standalone_attributes", [])
+    if "selected_standalone_attrs" in payload:
+        selected_sa_ids = set(str(i) for i in payload["selected_standalone_attrs"])
+        standalone_attrs = [a for a in standalone_attrs if str(a.get("id", "")) in selected_sa_ids]
+    elif selection_keys:
+        standalone_attrs = []
+
+    if selection_keys and not objects and not standalone_attrs:
+        return {"message": "Select at least one MISP object or attribute to send"}
+
+    details = []
+    if create_extended and not instance.get("identifier"):
+        return {"message": "Cannot create an extended event without a current MISP event identifier"}
+
+    if "identifier" in instance and instance["identifier"]:
+        event = misp.get_event(instance["identifier"], pythonify=True)
+        if 'errors' in event:
+            if create_extended or payload.get("update_existing_only"):
+                return {"message": "Current MISP event not found"}
+            flag = True
+        elif create_extended:
+            base_event = event
+            flag = True
+        else:
+            details, object_uuid_list = all_object_to_misp(misp, event, objects, object_uuid_list, selected_object_attr_ids)
+
+    ## No identifier for this connector or the event doesn't exist anymore
+    else: 
+        flag = True
+
+    ## Event doesn't exist
+    if flag:
+        if create_extended and base_event is not None:
+            event = create_extended_event(misp, base_event, event_options)
+            if isinstance(event, dict):
+                return {"message": event.get("message", event.get("errors", "Error creating extended event"))}
+        else:
+            event = new_event(event_options)
+            event = misp.add_event(event, pythonify=True)
+
+        if "errors" in event:
+            return {"message": event.get("errors", "Error with MISP event")}
+
+        for object in objects:
+            res, object_uuid_list = manage_object_creation(misp, event, object, object_uuid_list)
+            if "errors" in res:
+                details.append({"name": object.get("name", ""), "status": "error", "error": str(res.get("errors", "creation failed"))})
+            else:
+                details.append({"name": object.get("name", ""), "status": "success", "error": None})
+
+    if "errors" in event:
+        return {"message": event.get("errors", "Error with MISP event")}
+
+    # Mirror any 'report'-template objects as MISP EventReports on the same event.
+    try:
+        _sync_report_event_reports(misp, event, objects)
+    except Exception as exc:
+        logger.warning("Could not mirror report objects as MISP event reports: %s", exc)
+
+    # Let the module handle its own DB storage
+    if case_model and object_uuid_list:
+        case_model.result_misp_object_module(object_uuid_list, instance["id"], case["id"])
+
+    attr_details, standalone_attr_uuid_list = sync_standalone_attributes(misp, event, standalone_attrs)
+    details.extend(attr_details)
 
     if case_model and standalone_attr_uuid_list:
         case_model.result_standalone_attr_module(standalone_attr_uuid_list, instance["id"], case["id"])

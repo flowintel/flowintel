@@ -17,12 +17,17 @@
  *   allowFileImport Boolean  markdown mode only — show the "import from file" toolbar
  *                            button, which replaces the content with a picked file's text
  *                            (default: true)
+ *   imageUploadUrl String   markdown mode only — endpoint for uploading inline images
+ *   imageUploadDisabled Boolean  temporarily disable inline image uploads
  *   allowAtVariables Boolean markdown mode only — @variable autocomplete (case/task note
  *                            variables, e.g. @this.case.title) plus a toolbar button to
  *                            insert "@" and open the suggestion list (default: true)
  *
  * Emits:
  *   update:modelValue  (v-model compatible)
+ *   image-uploading    whether an image upload is in progress
+ *   image-uploaded     attachment metadata and draft token after a successful upload
+ *   image-editor-closed  an editor with image uploads enabled was unmounted
  *
  * Usage:
  *   import SmartEditor from '/static/js/components/smart-editor.js'
@@ -36,6 +41,7 @@
  */
 
 import { renderMarkdown, runMermaid, loadNoteVariables } from './markdown-render.js'
+import { discardNoteImages } from '../case/note-image-drafts.js'
 import { attachAtVariableComplete } from './at-variable-complete.js'
 
 // ── Module-level singletons ────────────────────────────────────────────────────
@@ -123,6 +129,8 @@ export default {
         readonly:    { type: Boolean, default: false },
         showLineNumbers: { type: Boolean, default: false },
         allowFileImport: { type: Boolean, default: true },
+        imageUploadUrl: { type: String, default: '' },
+        imageUploadDisabled: { type: Boolean, default: false },
         allowAtVariables: { type: Boolean, default: true },
         // markdown mode only — optional async (text) => resolvedText hook, called before
         // each preview render. The component itself has no notion of case/task id, so a
@@ -132,7 +140,7 @@ export default {
         resolveVariables: { type: Function, default: null },
     },
 
-    emits: ['update:modelValue'],
+    emits: ['update:modelValue', 'image-uploading', 'image-uploaded', 'image-editor-closed'],
 
     template: `
 <div class="se-root" :class="['se-mode--' + mode, { 'se-root--fullscreen': is_fullscreen }]">
@@ -211,6 +219,15 @@ export default {
                     title="Import from file — replaces the current content"
                     @click="file_input_ref.click()">
                     <i class="fas fa-file-import"></i>
+                </button>
+            </template>
+            <template v-if="imageUploadUrl && !readonly">
+                <input type="file" ref="image_input_ref" accept="image/png,image/jpeg,image/gif,image/webp"
+                    hidden @change="on_image_upload">
+                <button v-if="md_view !== 'preview'" class="se-tb-btn" type="button"
+                    title="Upload image" aria-label="Upload image" :disabled="is_uploading_image || imageUploadDisabled"
+                    @click="image_input_ref.click()">
+                    <i :class="is_uploading_image ? 'fas fa-spinner fa-spin' : 'fas fa-image'" aria-hidden="true"></i>
                 </button>
             </template>
             <button
@@ -351,6 +368,7 @@ export default {
         </template>
 
     </div><!-- /.se-body -->
+    <p v-if="image_upload_error" class="text-danger m-2" role="alert">{{ image_upload_error }}</p>
 </div><!-- /.se-root -->
     `,
 
@@ -370,6 +388,9 @@ export default {
         const is_fullscreen  = ref(false)
         const show_line_numbers = ref(props.showLineNumbers)
         const file_input_ref = ref(null)
+        const image_input_ref = ref(null)
+        const is_uploading_image = ref(false)
+        const image_upload_error = ref('')
         const clear_armed = ref(false)
         let _clear_arm_t = null
 
@@ -777,6 +798,54 @@ export default {
             reader.readAsText(file)
         }
 
+        async function on_image_upload(event) {
+            const file = event.target.files[0]
+            event.target.value = ''
+            if (!file || is_uploading_image.value || props.imageUploadDisabled) return
+
+            const body = new FormData()
+            body.append('image', file)
+            const upload_url = props.imageUploadUrl
+            image_upload_error.value = ''
+            is_uploading_image.value = true
+            emit('image-uploading', true)
+            try {
+                const response = await fetch(upload_url, {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': document.getElementById('csrf_token')?.value ?? '' },
+                    body,
+                })
+                if (response.status === 413) {
+                    throw new Error('Image exceeds the upload size limit.')
+                }
+                const result = await response.json().catch(() => null)
+                if (!response.ok || !result?.url) {
+                    throw new Error(result?.message || 'Image upload failed. Try again.')
+                }
+                if (!image_input_ref.value) {
+                    if (result.draft_token) await discardNoteImages(upload_url, [result.draft_token])
+                    return
+                }
+
+                const ta = ta_ref.value
+                const text = inner_value.value
+                const cursor = ta?.selectionEnd ?? text.length
+                const markdown = `![${result.file.name}](${result.url})`
+                const updated = text.slice(0, cursor) + markdown + text.slice(cursor)
+                _save_now()
+                if (ta) set_value(ta, updated, cursor + markdown.length)
+                else inner_value.value = updated
+                emit('image-uploaded', result.file, result.draft_token)
+                if (md_view.value !== 'split') set_md_view('split').catch(console.error)
+                ta_ref.value?.focus()
+            } catch (error) {
+                image_upload_error.value = error.message || 'Image upload failed. Try again.'
+            } finally {
+                is_uploading_image.value = false
+                emit('image-uploading', false)
+            }
+        }
+
         // ── Clear all — arms on first click, clears on the confirming second click ──
         function clear_content() {
             if (!clear_armed.value) {
@@ -867,6 +936,8 @@ export default {
         })
 
         onBeforeUnmount(() => {
+            if (is_uploading_image.value) emit('image-uploading', false)
+            if (props.imageUploadUrl) emit('image-editor-closed')
             clearTimeout(_hl_t); clearTimeout(_md_t); clearTimeout(_clear_arm_t)
             document.removeEventListener('keydown', _on_global_keydown)
             at_var_complete?.destroy()
@@ -876,6 +947,7 @@ export default {
             inner_value, hljs_ready, highlighted, escaped_code,
             md_view, rendered_md, is_fullscreen, show_line_numbers, clear_armed,
             ta_ref, overlay_ref, gutter_ref, md_preview_ref, md_gutter_ref, file_input_ref,
+            image_input_ref, is_uploading_image, image_upload_error, on_image_upload,
             MD_ACTIONS,
             mode_label, mode_icon, md_view_label,
             line_count, stat_label, stat_title, body_style, code_wrap_style,

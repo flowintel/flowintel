@@ -1,7 +1,6 @@
 import uuid
 import datetime
 from typing import List
-from sqlalchemy import and_, desc
 
 from app.extensions import db
 from app.db_class.db import (
@@ -112,36 +111,18 @@ class TaskTemplateCore(CommonAbstract, FilteringAbstract):
 
 
 
-    def build_task_query(self, page, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None, title_filter=None, title_search=None):
-        query, conditions = self._build_sort_query(None, tags, taxonomies, galaxies, clusters, custom_tags)
-
-        if title_filter=='true':
-            query = query.order_by('title')
-        else:
-            query = query.order_by(desc('last_modif'))
-        
-        if title_search:
-            conditions.append(Task_Template.title.ilike(f"%{title_search}%"))
-        return query.filter(and_(*conditions)).paginate(page=page, per_page=25, max_per_page=50)
-
-
-    def sort_tasks(self, page, title_filter, taxonomies=[], galaxies=[], tags=[], clusters=[], custom_tags=[], or_and_taxo="true", or_and_galaxies="true", title_search=None):
-        if tags or taxonomies or galaxies or clusters or custom_tags:
-            tasks = self.build_task_query(page, tags, taxonomies, galaxies, clusters, custom_tags, title_filter, title_search)
-            nb_pages = tasks.pages
-            tasks = self._sort(tasks, taxonomies, galaxies, tags, clusters, or_and_taxo, or_and_galaxies)
-        else:
-            query = Task_Template.query
-            if title_filter=='true':
-                query = query.order_by('title')
-            else:
-                query = query.order_by(desc('last_modif'))
-            if title_search:
-                query = query.filter(Task_Template.title.ilike(f"%{title_search}%"))
-            tasks = query.paginate(page=page, per_page=25, max_per_page=50)
-            nb_pages = tasks.pages
-        return tasks, nb_pages
-
+    def sort_tasks(
+        self, page, title_filter, taxonomies=None, galaxies=None, tags=None, clusters=None,
+        custom_tags=None, or_and_taxo="true", or_and_galaxies="true", title_search=None, per_page=25,
+    ):
+        query, conditions = self._build_sort_query(
+            tags=tags, taxonomies=taxonomies, galaxies=galaxies, clusters=clusters,
+            custom_tags=custom_tags, match_all_tags=or_and_taxo == "false",
+            match_all_clusters=or_and_galaxies == "false",
+        )
+        return CommonModel.paginate_templates(
+            query.filter(*conditions), Task_Template, page, per_page, title_filter, title_search,
+        )
 
     def add_task_template_core(self, form_dict):
         template = Task_Template(

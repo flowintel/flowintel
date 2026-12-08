@@ -17,19 +17,7 @@ from ..utils.logger import flowintel_log
 @login_required
 def get_connectors():
     """Get all connectors and instances"""
-    connectors_list = CommonModel.get_connectors()
-    connectors_dict = dict()
-    for connector in connectors_list:
-        loc = list()
-        for instance in connector.instances:
-            if (
-                instance.sharing_scope == "global"
-                or (instance.sharing_scope == "org" and instance.shared_org_id == current_user.org_id)
-                or CommonModel.get_user_instance_both(user_id=current_user.id, instance_id=instance.id)
-            ):
-                loc.append(instance.to_json())
-        if loc:
-            connectors_dict[connector.name] = loc
+    connectors_dict = CommonModel.get_linkable_connectors(current_user)
 
     # Icon of each connector type, for the module tabs of a case (uuid of the uploaded file)
     icons = {name: CommonModel.get_connector_icon(name) for name in connectors_dict}
@@ -82,7 +70,7 @@ def get_module_counts(cid):
     return {"message": "Case Not Found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/call_module_case", methods=['GET', 'POST'])
+@case_blueprint.route("/<cid>/call_module_case", methods=['POST'])
 @login_required
 @editor_required
 @misp_editor_required
@@ -98,7 +86,9 @@ def call_module_case(cid):
             flowintel_log("audit", 403, "Call module on case: Org not assigned to case", User=current_user.email, CaseId=cid)
             return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
 
-        payload = request.get_json()
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return {"message": "Invalid MISP sync request", "toast_class": "warning-subtle"}, 400
         case_instance_id = payload.get("case_task_instance_id")
         module = payload.get("module")
         res = CaseModel.call_module_case(module, case_instance_id, case, current_user, payload=payload)

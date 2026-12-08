@@ -165,6 +165,8 @@ class Config():
     # Maximum file size for attachments (in bytes)
     # Remember to keep this in sync with NGINX client_max_body_size setting.
     FILE_UPLOAD_MAX_SIZE = int(os.getenv('FILE_UPLOAD_MAX_SIZE', 5 * 1024 * 1024))  # Default 5MB
+    # File manager: biggest zip a user can download at once (sum of the file sizes)
+    FILE_ZIP_MAX_SIZE = int(os.getenv('FILE_ZIP_MAX_SIZE', 500 * 1024 * 1024))  # Default 500MB
 
     # =============================================================================
     # REVERSE PROXY
@@ -278,8 +280,7 @@ class Config():
     # Set to false to keep Mermaid blocks as plain markdown/code in the UI.
     ENABLE_MERMAID = env_bool('ENABLE_MERMAID', default=True)
 
-    # Enable Mermaid rendering during server-side note exports (PDF/DOCX).
-    # Set to false to disable Mermaid Pandoc filters entirely.
+    # Include browser-rendered Mermaid diagrams in PDF and DOCX exports.
     ENABLE_MERMAID_EXPORT = env_bool('ENABLE_MERMAID_EXPORT', default=True)
 
     # =============================================================================

@@ -710,7 +710,12 @@ class CallModuleCase(Resource):
     method_decorators = [editor_required, misp_editor_required, api_required]
     @case_ns.doc(params={
         "module": "Required. Name of the module to call",
-        "instance_id": "Required. List of name or id of instances to use for the module"
+        "instance_id": "Required. ID of the connector link on this case",
+        "selected_case_fields": "Case fields to send with misp_event_partial",
+        "selected_tasks": "Tasks to send with misp_event_partial, selected by UUID",
+        "event_info": "Optional Info for a new or extended MISP event",
+        "distribution": "Distribution for a new or extended MISP event (0–4)",
+        "sharing_group_id": "MISP sharing group ID required for distribution 4",
     })
     def post(self, cid):
         case = CommonModel.get_case(cid)
@@ -719,7 +724,9 @@ class CallModuleCase(Resource):
             if CommonModel.get_present_in_case(case.id, current_user) or current_user.is_admin():
                 if "module" in request.json:
                     if "instance_id" in request.json:
-                        res = CaseModel.call_module_case(request.json["module"], request.json["instance_id"], case, current_user)
+                        res = CaseModel.call_module_case(
+                            request.json["module"], request.json["instance_id"], case, current_user, payload=request.json,
+                        )
                         if res:
                             return res, 400
                         return {"message": "Connector used"}, 200
@@ -777,20 +784,7 @@ class GetConnectors(Resource):
     method_decorators = [api_required]
     def get(self):
         current_user = utils.get_user_from_api(request.headers)
-        connectors_list = CommonModel.get_connectors()
-        connectors_dict = dict()
-        for connector in connectors_list:
-            loc = list()
-            for instance in connector.instances:
-                if (
-                    instance.sharing_scope == "global"
-                    or (instance.sharing_scope == "org" and instance.shared_org_id == current_user.org_id)
-                    or CommonModel.get_user_instance_both(user_id=current_user.id, instance_id=instance.id)
-                ):
-                    loc.append(instance.to_json())
-            if loc:
-                connectors_dict[connector.name] = loc
-        return {"connectors": connectors_dict}, 200
+        return {"connectors": CommonModel.get_linkable_connectors(current_user)}, 200
     
 @case_ns.route('/get_case_connectors/<cid>', methods=['GET'])
 @case_ns.doc(description='Get all connectors instance for a case')
@@ -1612,7 +1606,7 @@ class GetCaseFiles(Resource):
                 return {"message": "Permission denied"}, 403
             
             try:
-                file_list = [file.to_json() for file in case.files]
+                file_list = [file.to_json() for file in case.files.filter(File.is_listed)]
             except Exception:
                 file_list = []
             return {"files": file_list}, 200

@@ -13,6 +13,8 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_list.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/task_board.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/file_manager.css') }}">
+<script>window.FLOWINTEL_FILE_MAX_SIZE = {{ config.get('FILE_UPLOAD_MAX_SIZE', 5242880) | int }};</script>
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_picker.css') }}">
 <script src="{{ url_for('static',filename='js/vendor/codemirror.js') }}"></script>
 <script src="{{ url_for('static',filename='js/note_variable_completions.js') }}"></script>
@@ -730,13 +732,17 @@
                 <div v-if="cases_info.case.notes">
                     <template v-if="edit_mode">
                         <div class="mb-2">
-                            <button class="btn btn-primary" @click="save_note_case()">Save</button>
+                            <button class="btn btn-primary" :disabled="note_image_uploading || note_saving" @click="save_note_case()">Save</button>
+                            <button class="btn btn-outline-secondary ms-2" :disabled="note_image_uploading || note_saving" @click="close_case_note()">Discard</button>
                         </div>
-                        <smart_editor v-model="note_editor_render" mode="markdown" :resolve-variables="resolve_note_preview"></smart_editor>
+                        <smart_editor v-model="note_editor_render" mode="markdown" :resolve-variables="resolve_note_preview"
+                            :image-upload-url="can_edit_case ? note_image_upload_url : ''" :image-upload-disabled="note_saving"
+                            @image-uploading="note_image_uploading = $event" @image-uploaded="on_note_image_uploaded"
+                            @image-editor-closed="close_case_note"></smart_editor>
                     </template>
                     <template v-else>
-                        <div class="d-flex gap-2 align-items-start mb-2">
-                            <button class="btn btn-primary" @click="edit_note()">
+                        <div class="d-flex flex-wrap gap-2 align-items-start mb-2">
+                            <button class="btn btn-primary" :disabled="note_saving" @click="edit_note()">
                                 <small><i class="fa-solid fa-pen fa-fw"></i></small> Edit
                             </button>
                             <div class="btn-group">
@@ -767,6 +773,9 @@
                             <button class="btn btn-outline-secondary" @click="show_variables_help = !show_variables_help" title="Note variables reference">
                                 <small><i class="fa-solid fa-at fa-fw"></i></small> Variables
                             </button>
+                            <button v-if="can_edit_case" type="button" class="btn btn-outline-danger" :disabled="note_saving" @click="delete_case_note()">
+                                <small><i class="fa-solid fa-trash fa-fw"></i></small> Delete note
+                            </button>
                         </div>
                         <div v-if="show_variables_help" class="alert alert-info alert-dismissible fade show mb-3" role="alert">
                             <button type="button" class="btn-close" @click="show_variables_help = false"></button>
@@ -778,14 +787,20 @@
                                 <smart_render :code="variables_reference" language="markdown" :simple="true" class="mt-2" style="max-height: 400px; overflow-y: auto;"></smart_render>
                             </details>
                         </div>
-                        <smart_render :code="resolved_case_notes_markdown" language="markdown" :simple="false" title="Notes"></smart_render>
+                        <smart_render :code="resolved_case_notes_markdown" language="markdown" :simple="false" title="Notes"
+                            :image-attachment-url="can_edit_case ? note_image_upload_url : ''"
+                            @image-attached="on_note_image_attached"></smart_render>
                     </template>
                 </div>
                 <div v-else>
                     <div class="mb-2">
-                        <button class="btn btn-primary" @click="save_note_case()">Save</button>
+                        <button class="btn btn-primary" :disabled="note_image_uploading || note_saving" @click="save_note_case()">Save</button>
+                        <button v-if="can_edit_case" class="btn btn-outline-secondary ms-2" :disabled="note_image_uploading || note_saving" @click="close_case_note()">Discard</button>
                     </div>
-                    <smart_editor v-model="note_editor_render" mode="markdown" :resolve-variables="resolve_note_preview"></smart_editor>
+                    <smart_editor v-model="note_editor_render" mode="markdown" :resolve-variables="resolve_note_preview"
+                        :image-upload-url="can_edit_case ? note_image_upload_url : ''" :image-upload-disabled="note_saving"
+                        @image-uploading="note_image_uploading = $event" @image-uploaded="on_note_image_uploaded"
+                        @image-editor-closed="close_case_note"></smart_editor>
                 </div>
             </template>
             <template v-else-if="subtab_note == 'template'">
@@ -939,7 +954,6 @@
             <div v-if="cases_info">
                 <casefiles
                     :case_id="cases_info.case.id"
-                    :case_files_list="case_files_list"
                     :cases_info="cases_info"
                     @files_change="(msg) => fetch_case_files()"
                     @note_change="on_connector_note_change">
@@ -1128,7 +1142,9 @@
                                         :open_closed="open_closed"
                                         :can_drag_reorder="can_drag_reorder || dragging_task?.task.id === task.id"
                                         :task_modules="task_modules"
-                                        :view="shown_task_view">
+                                        :view="shown_task_view"
+                                        @note-files-deleted="remove_deleted_note_files"
+                                        @task-deleted="on_task_deleted">
                             </case_tasks>
                         </div>
                     </template>
@@ -1194,8 +1210,12 @@
 
 {% block script %}
     <script type="module">
+        import { confirmDelete } from '/static/js/confirm.js'
+        import { postWithCsrf } from '/static/js/csrf.js'
+        import { postNoteExport } from '/static/js/case/note-export.js'
         import Pagination from '/static/js/components/pagination.js'
-        const { createApp, ref, computed, nextTick, onMounted, watch, markRaw } = Vue
+        const { createApp, ref, computed, nextTick, onMounted, onBeforeUnmount, watch, markRaw } = Vue
+        import { discardNoteImages, keepNoteImageDraftsAlive } from '/static/js/case/note-image-drafts.js'
         import case_tasks from '/static/js/case/case_tasks.js'
         import empty_state from '/static/js/components/empty_state.js'
         import task_board from '/static/js/components/task_board.js'
@@ -1361,6 +1381,12 @@
                 const task_modules = ref()
 
                 const case_files_list = ref([])
+                const note_image_uploading = ref(false)
+                const note_saving = ref(false)
+                const note_draft_image_tokens = []
+                let note_closed_while_saving = false
+                let stop_note_draft_renewal
+                const note_image_upload_url = {{ url_for('case.upload_note_image', cid=case.id)|tojson }}
 
                 const nb_misp_objects = computed(() => case_misp_objects_list.value.length)
                 const nb_misp_attrs = ref(0)
@@ -1460,6 +1486,7 @@
 
                 watch(main_tab, (tab) => {
                     if (tab === 'misp') fetch_case_misp_objects()
+                    if (tab === 'files') fetch_case_files()
                 })
 
                 // store counts emitted by module components (e.g., Rulezet)
@@ -1774,7 +1801,7 @@
                     }
                     const statuses = await Promise.all(connectors.map(async (inst) => {
                         try {
-                            const res = await fetch(`/case/{{case.id}}/connectors/${inst.case_task_instance_id}/sync_automation`)
+                            const res = await postWithCsrf(`/case/{{case.id}}/connectors/${inst.case_task_instance_id}/sync_automation/refresh`)
                             if (res.status !== 200) return { enabled: false, conflicts: 0 }
                             const data = await res.json()
                             return {
@@ -1831,12 +1858,10 @@
                 }
                 async function fetch_case_files(){
                     const res = await fetch("/case/{{case.id}}/get_case_info")
-                    if(await res.status==404 ){
-                        display_toast(res)
-                    }else{
+                    if (res.ok) {
                         let loc = await res.json()
                         case_files_list.value = loc["files"]
-                    }
+                    } else display_toast(res)
                 }
                 async function fetch_connectors(){
                     const res = await fetch("/case/get_connectors")
@@ -1894,7 +1919,8 @@
                     let filename = `case_notes.${type}`
 
                     try {
-                        const res = await fetch('/case/' + case_id + '/export_notes?type=' + type)
+                        const markdown = await FlowintelNoteVariables.resolveNoteVariables(case_id, cases_info.value.case.notes)
+                        const res = await postNoteExport('/case/' + case_id + '/export_notes?type=' + type, markdown)
                         const contentType = (res.headers.get("content-type") || "").toLowerCase()
                         if (res.status !== 200 || contentType.includes("application/json")) {
                             await display_toast({message: "There is an error during export", toast_class: "danger-subtle"}, true)
@@ -2390,29 +2416,114 @@
                     await active_tab('notes')
                 }
 
-                async function save_note_case(){
-                    let notes_loc = note_editor_render.value ?? ''
-                    if(notes_loc.trim().length == 0){
-                        notes_loc = notes_loc.trim()
+                function remove_deleted_note_files(file_ids) {
+                    if (!file_ids?.length) return
+                    const remaining = file => !file_ids.includes(file.id)
+                    case_files_list.value = case_files_list.value.filter(remaining)
+                    for (const task of cases_info.value.tasks) {
+                        task.files = task.files.filter(remaining)
                     }
-                    const res_msg = await fetch(
-                        '/case/' + cases_info.value.case.id + '/modif_note_case',{
-                            headers: { "X-CSRFToken": $("#csrf_token").val(), "Content-Type": "application/json" },
-                            method: "POST",
-                            body: JSON.stringify({"notes": notes_loc})
+                }
+
+                function on_task_deleted(file_ids) {
+                    remove_deleted_note_files(file_ids)
+                    return fetch_case_files()
+                }
+
+                function on_note_image_uploaded(file, draft_token) {
+                    if (draft_token) note_draft_image_tokens.push(draft_token)
+                }
+
+                function on_note_image_attached(file) {
+                    if (!case_files_list.value.some(existing => existing.id === file.id)) {
+                        case_files_list.value.push(file)
+                    }
+                }
+
+                async function discard_case_draft(keepalive = false) {
+                    if (note_saving.value) {
+                        note_closed_while_saving = true
+                        return
+                    }
+                    const tokens = note_draft_image_tokens.splice(0)
+                    if (!tokens.length) return
+                    try {
+                        remove_deleted_note_files(await discardNoteImages(note_image_upload_url, tokens, { keepalive }))
+                    } catch (error) {
+                        note_draft_image_tokens.push(...tokens)
+                        if (!keepalive) await display_toast({ message: error.message, toast_class: 'danger-subtle' })
+                    }
+                }
+
+                function close_case_note() {
+                    edit_mode.value = false
+                    note_editor_render.value = cases_info.value?.case?.notes ?? ''
+                    return discard_case_draft()
+                }
+
+                function discard_case_draft_on_pagehide(event) {
+                    if (!event.persisted) discard_case_draft(true)
+                }
+
+                onMounted(() => {
+                    window.addEventListener('pagehide', discard_case_draft_on_pagehide)
+                    stop_note_draft_renewal = keepNoteImageDraftsAlive(() => note_image_upload_url, () => note_draft_image_tokens)
+                })
+                onBeforeUnmount(() => {
+                    window.removeEventListener('pagehide', discard_case_draft_on_pagehide)
+                    stop_note_draft_renewal?.()
+                })
+
+                async function delete_case_note() {
+                    if (await confirmDelete({
+                        title: 'Delete case note?',
+                        message: 'This permanently deletes the case note.',
+                        detail: 'Uploaded images used only by this note will also be deleted from Files.',
+                    })) {
+                        await save_note_case(false, '')
+                    }
+                }
+
+                async function save_note_case(autosave = false, markdown = note_editor_render.value ?? ''){
+                    if (note_image_uploading.value || note_saving.value) return
+                    if (autosave && note_draft_image_tokens.length) return
+                    const notes_loc = markdown.trim() ? markdown : ''
+                    if (autosave && notes_loc === cases_info.value.case.notes) return
+                    note_saving.value = true
+                    try {
+                        const res_msg = await fetch(
+                            '/case/' + cases_info.value.case.id + '/modif_note_case',{
+                                headers: { "X-CSRFToken": $("#csrf_token").val(), "Content-Type": "application/json" },
+                                method: "POST",
+                                body: JSON.stringify({
+                                    notes: notes_loc, autosave,
+                                    draft_image_tokens: autosave ? undefined : note_draft_image_tokens,
+                                })
+                            }
+                        )
+                        if(res_msg.ok){
+                            cases_info.value.case.last_modif = Date.now()
+                            cases_info.value.case.notes = notes_loc
+                            if (!autosave) {
+                                const result = await res_msg.clone().json()
+                                remove_deleted_note_files(result.deleted_file_ids)
+                                note_draft_image_tokens.length = 0
+                                edit_mode.value = false
+                                FlowintelNoteVariables.clearVariableCache()
+                                await resolveAndSetNotes()
+                                if(!notes_loc){
+                                    note_editor_render.value = "\n\n"
+                                }
+                            }
                         }
-                    )
-                    if(await res_msg.status == 200){
-                        edit_mode.value = false
-                        cases_info.value.case.last_modif = Date.now()
-                        cases_info.value.case.notes = notes_loc
-                        FlowintelNoteVariables.clearVariableCache()
-                        await resolveAndSetNotes()
-                        if(!notes_loc){
-                            note_editor_render.value = "\n\n"
+                        if (!autosave) await display_toast(res_msg)
+                    } finally {
+                        note_saving.value = false
+                        if (note_closed_while_saving) {
+                            note_closed_while_saving = false
+                            discard_case_draft()
                         }
                     }
-                    await display_toast(res_msg)
                 }
 
                 async function edit_note(){
@@ -2421,25 +2532,12 @@
                     note_editor_render.value = cases_info.value.case.notes ?? ''
                 }
 
-async function autosave_case_note(){
-                    if (edit_mode.value){
-                        let notes_loc = note_editor_render.value ?? ''
-                        if(notes_loc.trim().length == 0){
-                            notes_loc = notes_loc.trim()
-                        }
-                        const res_msg = await fetch(
-                            '/case/' + cases_info.value.case.id + '/modif_note_case',{
-                                headers: { "X-CSRFToken": $("#csrf_token").val(), "Content-Type": "application/json" },
-                                method: "POST",
-                                body: JSON.stringify({"notes": notes_loc})
-                            }
-                        )
-                        if(await res_msg.status == 200){
-                            cases_info.value.case.notes = notes_loc
-                            cases_info.value.case.last_modif = Date.now()
-                        }
+                async function autosave_case_note(){
+                    try {
+                        if (edit_mode.value) await save_note_case(true)
+                    } finally {
+                        setTimeout(autosave_case_note, 30000)
                     }
-                    setTimeout(autosave_case_note, 30000);
                 }
 
                 async function submit_add_new_link() {
@@ -2466,7 +2564,7 @@ async function autosave_case_note(){
                 }
 
                 async function remove_case_link(cases_info, case_loc){
-                    const res = await fetch('/case/' + cases_info.case.id + '/remove_case_link/' + case_loc.id)
+                    const res = await postWithCsrf('/case/' + cases_info.case.id + '/remove_case_link/' + case_loc.id)
                     if (await res.status == 200){
                         let index = cases_info.case.link_to.indexOf(case_loc)
                         if(index > -1)
@@ -2841,7 +2939,16 @@ async function autosave_case_note(){
                     modules,
                     task_modules,
                     case_files_list,
+                    note_image_uploading,
+                    note_saving,
+                    note_image_upload_url,
+                    on_note_image_uploaded,
+                    on_note_image_attached,
+                    close_case_note,
+                    remove_deleted_note_files,
+                    on_task_deleted,
                     save_note_case,
+                    delete_case_note,
                     edit_note,
                     export_notes,
                     fetch_case_connectors,

@@ -1,6 +1,7 @@
 import list_pager, { use_pager } from '/static/js/components/list_pager.js'
 import { use_fold, fold_click } from '/static/js/components/fold.js'
 import empty_state from '/static/js/components/empty_state.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
 import { mispObjectIconClass, mispAttributeIconClass } from '/static/js/utils.js'
@@ -16,7 +17,6 @@ export default {
     setup(props) {
         const case_misp_objects = ref([])
         const case_misp_attributes = ref([])
-        const is_loading = ref(false)
         const can_manage_case_misp_objects = computed(() => {
             const permission = props.cases_info ? props.cases_info.permission : null
             if (!permission) return false
@@ -113,7 +113,7 @@ export default {
         }
 
         async function unlink_misp_object(obj) {
-            const res = await fetch('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_object/' + obj.id)
+            const res = await postWithCsrf('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_object/' + obj.id)
             if (res.status === 200) {
                 const idx = props.task.misp_object_links.findIndex(l => l.misp_object_id === obj.id)
                 if (idx > -1) props.task.misp_object_links.splice(idx, 1)
@@ -126,7 +126,7 @@ export default {
         }
 
         async function unlink_misp_attribute(attr) {
-            const res = await fetch('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_attribute/' + attr.id)
+            const res = await postWithCsrf('/case/' + props.task.case_id + '/task/' + props.task.id + '/unlink_misp_attribute/' + attr.id)
             if (res.status === 200) {
                 const idx = props.task.misp_attribute_links.findIndex(l => l.misp_attribute_id === attr.id)
                 if (idx > -1) props.task.misp_attribute_links.splice(idx, 1)
@@ -136,12 +136,6 @@ export default {
             } else {
                 await display_toast(res)
             }
-        }
-
-        function get_attribute_label(attr) {
-            const attrType = attr.misp_attribute_type || attr.type || 'unknown'
-            const attrValue = attr.misp_attribute_value || attr.value || ''
-            return attrType + ': ' + attrValue
         }
 
         function objectIconClass(objectName, extraClasses = '') {
@@ -174,12 +168,6 @@ export default {
             if (!obj) return ''
             const objectName = obj.misp_object_name || obj.object_name || ''
             return objectName
-        }
-
-        function format_attribute_preview(obj) {
-            const preview = obj && obj.attributes_preview ? obj.attributes_preview : []
-            if (!preview.length) return ''
-            return preview.join(' · ')
         }
 
         function format_case_object_label(obj) {
@@ -270,7 +258,6 @@ export default {
             obj_query, attr_query, filtered_objects, filtered_attributes, copy_value,
             case_misp_objects,
             case_misp_attributes,
-            is_loading,
             can_manage_case_misp_objects,
             can_manage_links,
             is_linked,
@@ -280,11 +267,9 @@ export default {
             unlink_misp_object,
             show_object,
             format_object_label,
-            format_attribute_preview,
             format_case_object_label,
             format_case_object_preview,
             unlink_misp_attribute,
-            get_attribute_label,
             get_attribute_type,
             get_attribute_value,
             get_attribute_relation,

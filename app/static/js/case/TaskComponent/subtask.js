@@ -1,6 +1,7 @@
 import { use_fold, fold_click } from '/static/js/components/fold.js'
 import list_pager, { use_pager } from '/static/js/components/list_pager.js'
 import empty_state from '/static/js/components/empty_state.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import { display_toast, create_message } from '/static/js/toaster.js'
 import { confirmDelete } from '/static/js/confirm.js'
 import { touchTaskAndCaseLastModif } from '/static/js/case/helpers.js'
@@ -13,7 +14,7 @@ export default {
 	},
 	setup(props) {
 		async function complete_subtask(task, subtask_id, completed) {
-			const res = await fetch('/case/' + task.case_id + '/task/' + task.id + "/complete_subtask/" + subtask_id)
+			const res = await postWithCsrf('/case/' + task.case_id + '/task/' + task.id + "/complete_subtask/" + subtask_id)
 
 			if (await res.status == 200) {
 				touchTaskAndCaseLastModif(task, props.cases_info)
@@ -114,7 +115,7 @@ export default {
 				message: 'Are you sure you want to delete this subtask? This cannot be undone.'
 			})
 			if (!ok) return
-			const res = await fetch('/case/' + task.case_id + '/task/' + task.id + "/delete_subtask/" + subtask_id)
+			const res = await postWithCsrf('/case/' + task.case_id + '/task/' + task.id + "/delete_subtask/" + subtask_id)
 
 			if (await res.status == 200) {
 				let loc_i
@@ -128,17 +129,6 @@ export default {
 				touchTaskAndCaseLastModif(task, props.cases_info)
 			}
 			await display_toast(res)
-		}
-
-		function order_task(a, b) {
-			// Helper for move_task function
-			if (a.task_order_id > b.task_order_id) {
-				return 1
-			}
-			if (a.task_order_id < b.task_order_id) {
-				return -1
-			}
-			return 0
 		}
 
 		// Filter: all / open / done. The order is the real one (task_order_id); it is changed in "All" only,

@@ -10,6 +10,9 @@
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/pagination.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/theme-bridge.css') }}">
 <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/smart-render.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/components/case_list.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/case/case_tasks.css') }}">
+<link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/templating/case_templates.css') }}">
 
 {{ super() }}
 {%endblock%}
@@ -25,7 +28,7 @@
             </template>
         {% elif section == 'toolbar' %}
             {{ header_search('Search note templates by title') }}
-            {{ header_filters('#modalNoteFilter') }}
+            {{ header_filters('#modalNoteFilter', active="sort_mode !== 'none'") }}
             {% if can_manage_templates %}
                 {{ header_button('New note template', href='/tools/create_note_template_view', title='New note template') }}
             {% else %}
@@ -39,63 +42,88 @@
         </div>
     {% endif %}
 
-<div class="modal fade" id="modalNoteFilter" tabindex="-1" aria-labelledby="modalNoteFilterLabel" aria-hidden="true">
-    <div class="modal-dialog">
+<div class="modal fade fi-modal" id="modalNoteFilter" tabindex="-1" aria-labelledby="modalNoteFilterLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header">
-                <h1 class="modal-title fs-5" id="modalNoteFilterLabel">Note templates filter</h1>
+                <span class="fi-modal-icon"><i class="fa-solid fa-filter"></i></span>
+                <div class="fi-modal-heading">
+                    <h1 class="modal-title" id="modalNoteFilterLabel">Note templates filter</h1>
+                    <div class="fi-modal-sub">Choose the order of the note templates</div>
+                </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <div class="mb-3">
-                    <label for="noteSortSelect" class="form-label"><i class="fa-solid fa-arrow-down-a-z fa-sm me-1"></i>Sort by</label>
-                    <select id="noteSortSelect" class="form-select form-select-sm" v-model="sort_mode" @change="apply_sort">
-                        <option value="none">None (default order)</option>
-                        <option value="asc">Title (A &rarr; Z)</option>
-                        <option value="desc">Title (Z &rarr; A)</option>
-                    </select>
+                <div class="ct-filter-head">
+                    <span class="ct-tab-sub"><i class="fa-solid fa-arrow-down-wide-short"></i>Sort by</span>
                 </div>
+                <div class="ct-sort-grid">
+                    <input class="ct-sort-input" type="radio" name="noteSort" id="noteSortNone" value="none" v-model="sort_mode" @change="fetchNoteTemplate(1)">
+                    <label class="ct-sort-card" for="noteSortNone"><i class="fa-solid fa-list-ol"></i><span><strong>Default</strong><small>The default order</small></span></label>
+                    <input class="ct-sort-input" type="radio" name="noteSort" id="noteSortAsc" value="asc" v-model="sort_mode" @change="fetchNoteTemplate(1)">
+                    <label class="ct-sort-card" for="noteSortAsc"><i class="fa-solid fa-arrow-down-a-z"></i><span><strong>Title A → Z</strong><small>By name, ascending</small></span></label>
+                    <input class="ct-sort-input" type="radio" name="noteSort" id="noteSortDesc" value="desc" v-model="sort_mode" @change="fetchNoteTemplate(1)">
+                    <label class="ct-sort-card" for="noteSortDesc"><i class="fa-solid fa-arrow-up-z-a"></i><span><strong>Title Z → A</strong><small>By name, descending</small></span></label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <span v-if="sort_mode !== 'none'" class="me-auto small text-body-secondary"><i class="fa-solid fa-circle-check text-success me-1"></i>Filter applied</span>
+                <button type="button" class="btn btn-primary" data-bs-dismiss="modal">Done</button>
             </div>
         </div>
     </div>
 </div>
 
-<!-- pagination -->
-<app-pagination v-if="notes_list" class="my-3" :current-page="current_page" :nb-pages="notes_list.nb_pages"
-                    @page="fetchNoteTemplate"></app-pagination>
-<!-- pagination -->
+<div class="cl-toolbar" v-if="notes_list && (notes_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)">
+    <label v-if="notes_list && (notes_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of note templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Note templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
+    <app-pagination :current-page="current_page" :nb-pages="notes_list.nb_pages" @page="fetchNoteTemplate" scroll="page"></app-pagination>
+    <span v-if="notes_list && notes_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, notes_list.total) ]] of [[ notes_list.total ]] [[ notes_list.total === 1 ? 'note template' : 'note templates' ]]</span>
+</div>
 
 <template v-if="notes_list">
-    <template v-if="!notes_list.notes.length">
-        <i>No note template</i>
-    </template>
-    <template v-else>
+    <empty_state v-if="!notes_list.notes || !notes_list.notes.length" icon="fa-solid fa-note-sticky"
+                 :title="search_query ? 'No note template matching your search' : 'No note template yet'"
+                 :hint="search_query ? 'Change the search to see more.' : 'A note template is a note skeleton with variables, filled in from a case or a task.'">
+        {% if can_manage_templates %}
+        <a v-if="!search_query" href="/tools/create_note_template_view" class="btn btn-primary btn-sm"><i class="fa-solid fa-plus me-1"></i> New note template</a>
+        {% endif %}
+    </empty_state>
+    <div v-else class="ct-section">
         <template v-for="note_loc, key in notes_list.notes" :key="note_loc.id">
-            <div class="list-group" style="margin-bottom: 20px;">
-                <note_template_component :note_template="note_loc" :key_loop="key" :notes_list="notes_list.notes" :can_edit="{{ 'true' if can_manage_templates else 'false' }}"></note_template_component>
-            </div>
+            <note_template_component :note_template="note_loc" :key_loop="key" :can_edit="{{ 'true' if can_manage_templates else 'false' }}"
+                                     @deleted="fetchNoteTemplate(current_page)"></note_template_component>
         </template>
-    </template>
+    </div>
 </template>
 <loading_overlay v-else :loading="true" :empty="true" label="Loading note templates…">
     <template #skeleton>
-        <div v-for="i in 4" :key="i" class="border rounded-4 p-3 mb-3">
+        <div class="lo-page"><div v-for="i in 12" :key="i" class="border rounded-4 p-3 mb-3">
             <div class="d-flex justify-content-between">
-                <span class="lo-sk" :style="{ width: (50 - i * 5) + '%' }"></span>
+                <span class="lo-sk" :style="{ width: (30 + (i * 13) % 40) + '%' }"></span>
                 <span class="lo-sk lo-sk-sm" style="width:90px"></span>
             </div>
             <span class="lo-sk lo-sk-sm mt-2" style="width:75%"></span>
             <span class="lo-sk lo-sk-sm" style="width:55%"></span>
-            <div class="d-flex gap-2 mt-3">
-                <span class="lo-sk lo-sk-pill" style="width:70px"></span>
-                <span class="lo-sk lo-sk-pill" style="width:90px"></span>
-            </div>
         </div>
-    </template>
+    </div>
+        </template>
 </loading_overlay>
 
-<app-pagination v-if="notes_list" class="my-3" :current-page="current_page" :nb-pages="notes_list.nb_pages"
-                    @page="fetchNoteTemplate"></app-pagination>
+<div class="cl-toolbar cl-toolbar--bottom" v-if="notes_list && notes_list.notes && notes_list.notes.length && (notes_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)">
+    <label v-if="notes_list && (notes_list.nb_pages > 1 || per_page !== DEFAULT_PER_PAGE)" class="cl-per-page" title="Number of note templates shown on each page">
+            <select class="form-select form-select-sm" :value="per_page" @change="set_per_page(+$event.target.value)" aria-label="Note templates per page">
+                <option v-for="n in [10, 25, 50, 100]" :key="n" :value="n">[[ n ]]</option>
+            </select>
+            <span>per page</span>
+        </label>
+    <app-pagination :current-page="current_page" :nb-pages="notes_list.nb_pages" @page="fetchNoteTemplate" scroll="page"></app-pagination>
+    <span v-if="notes_list && notes_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, notes_list.total) ]] of [[ notes_list.total ]] [[ notes_list.total === 1 ? 'note template' : 'note templates' ]]</span>
+</div>
 {% endblock %}
 
 {% block script %}
@@ -105,10 +133,11 @@
         import note_template_component from '/static/js/tools/note_template_component.js'
         import {display_toast, message_list} from '/static/js/toaster.js'
         import loading_overlay from '/static/js/components/loading_overlay.js'
+        import empty_state from '/static/js/components/empty_state.js'
         
         createApp({
             delimiters: ['[[', ']]'],
-            components: { loading_overlay,
+            components: { loading_overlay, empty_state,
                 'app-pagination': Pagination,
                 note_template_component
             },
@@ -117,22 +146,34 @@
                 const current_page = ref(1)
                 const search_query = ref('')
                 const sort_mode = ref('none')
-                let title_sort = false
-                let asc_desc = true
+
+                // 25 per page on every visit; another size only lasts for this visit (?per_page= in the URL), like the case index
+                const DEFAULT_PER_PAGE = 25
+                const url_pp = parseInt(new URLSearchParams(location.search).get('per_page'))
+                const per_page = ref([10, 25, 50, 100].includes(url_pp) ? url_pp : DEFAULT_PER_PAGE)
+                function set_per_page(n) {
+                    per_page.value = n
+                    const u = new URL(location.href)
+                    if (n === DEFAULT_PER_PAGE) u.searchParams.delete('per_page'); else u.searchParams.set('per_page', n)
+                    history.replaceState(history.state, '', u)
+                    fetchNoteTemplate(1)
+                }
                 let searchTimer = null
+                let list_request = 0
 
                 async function fetchNoteTemplate(page) {
-                    let url = '/tools/note_template/get_by_page?page=' + page + '&title=' + title_sort
+                    const request_id = ++list_request
+                    let url = `/tools/note_template/get_by_page?page=${page}&per_page=${per_page.value}&title=${sort_mode.value}`
                     if (search_query.value) url += '&q=' + encodeURIComponent(search_query.value)
 
-                    current_page.value = page
                     notes_list.value = null
                     const res = await fetch(url)
-                    let loc = await res.json()
-                    if (loc && loc.notes && !asc_desc) {
-                        loc.notes = loc.notes.reverse()
-                    }
+                    const loc = await res.json()
+                    if (request_id !== list_request) return
+                    const last_page = Math.max(loc.nb_pages, 1)
+                    if (page > last_page) return fetchNoteTemplate(last_page)
                     notes_list.value = loc
+                    current_page.value = page
                 }
 
                 function onInput(e) {
@@ -141,12 +182,6 @@
                     searchTimer = setTimeout(() => fetchNoteTemplate(1), 300)
                 }
 
-                function apply_sort() {
-                    title_sort = sort_mode.value !== 'none'
-                    asc_desc = sort_mode.value !== 'desc'
-                    fetchNoteTemplate(1)
-                }
-                
                 fetchNoteTemplate(1)
 
 
@@ -155,11 +190,14 @@
                     dayjs,
 
                     notes_list,
+                    search_query,
+                    per_page,
+                    DEFAULT_PER_PAGE,
+                    set_per_page,
                     current_page,
                     fetchNoteTemplate,
                     onInput,
                     sort_mode,
-                    apply_sort,
                 }
             }
         }).mount('#main-container')

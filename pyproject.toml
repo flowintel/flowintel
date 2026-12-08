@@ -19,6 +19,7 @@ dependencies = [
     "matrix-nio[e2e]",
     "misp-modules[minimal]",
     "msal",
+    "pillow",
     "psycopg2-binary",
     "python-dateutil",
     "python-dotenv",

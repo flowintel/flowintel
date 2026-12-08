@@ -9,12 +9,14 @@ import conf.config_module as ConfigModule
 from .case import case_blueprint, check_user_private_case
 from .CaseCore import CaseModel, FILE_FOLDER
 from . import common_core as CommonModel
+from . import note_image_core
 from ..db_class.db import Case, Case_Link_Case, File, Task_User, User, DATETIME_FORMAT_FULL
-from ..decorators import editor_required, admin_required
+from ..decorators import editor_required
 from ..utils.logger import flowintel_log
 from ..utils.note_variables import resolve_variables, get_syntax_reference
 from ..utils.file_converter import convert_file_to_note_content
-from ..utils.gpg import sign_text
+from ..utils.gpg import gpg_enabled, sign_text
+from ..utils.utils import validate_file_size
 
 @case_blueprint.route("/<cid>/all_notes", methods=['GET'])
 @login_required
@@ -36,20 +38,29 @@ def all_notes(cid):
 @login_required
 @editor_required
 def modif_note(cid):
-    """Modify note of the task"""
-    if CommonModel.get_case(cid):
+    """Modify the case note."""
+    case = CommonModel.get_case(cid)
+    if case:
         if CommonModel.get_present_in_case(cid, current_user) or current_user.is_admin():
             notes = request.json["notes"]
-            if CaseModel.modify_note_core(cid, current_user, notes):
+            autosave = request.json.get('autosave') is True
+            draft_image_digests = None if autosave else note_image_core.draft_image_digests(
+                request.json.get('draft_image_tokens'), current_user.id,
+            )
+            deleted_file_ids = []
+            if CaseModel.modify_note_core(cid, current_user, notes, autosave=autosave,
+                                          draft_image_digests=draft_image_digests, deleted_file_ids=deleted_file_ids):
                 flowintel_log("audit", 200, "Note modified", User=current_user.email, CaseId=cid)
-                return {"message": "Note modified", "toast_class": "success-subtle"}, 200
+                return {"message": "Note modified", "toast_class": "success-subtle", "deleted_file_ids": deleted_file_ids}, 200
+            if autosave:
+                return {"message": "Save the note to remove inline images", "toast_class": "warning-subtle"}, 409
             return {"message": "Error add/modify note", "toast_class": "danger-subtle"}, 400
         flowintel_log("audit", 403, "Modify note: Org not assigned to case", User=current_user.email, CaseId=cid)
         return {"message": "Action not allowed", "toast_class": "warning-subtle"}, 403
     return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/export_notes", methods=['GET'])
+@case_blueprint.route("/<cid>/export_notes", methods=['POST'])
 @login_required
 def export_notes(cid):
     """Export note of a case"""
@@ -60,10 +71,6 @@ def export_notes(cid):
             return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
         if "type" in request.args:
             res = CommonModel.export_notes(case_task=True, case_task_id=cid, type_req=request.args.get("type"))
-            try:
-                CommonModel.delete_temp_folder()
-            except OSError:
-                pass
             if isinstance(res, dict):
                 flowintel_log("error", 400, "Export notes of a case failed", User=current_user.email, CaseId=cid, ExportType=request.args.get("type"), ErrorMessage=res.get("message"))
                 return res, 400
@@ -73,7 +80,7 @@ def export_notes(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/run_computer_assistate_report", methods=['GET'])
+@case_blueprint.route("/<cid>/run_computer_assistate_report", methods=['POST'])
 @login_required
 @editor_required
 def run_computer_assistate_report(cid):
@@ -97,7 +104,7 @@ def run_computer_assistate_report(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/status_computer_assistate_report", methods=['GET'])
+@case_blueprint.route("/<cid>/status_computer_assistate_report", methods=['POST'])
 @login_required
 def status_computer_assistate_report(cid):
     """Create a report from all case information"""
@@ -138,7 +145,7 @@ def get_computer_assistate_report(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/export_computer_assistate_report", methods=['GET'])
+@case_blueprint.route("/<cid>/export_computer_assistate_report", methods=['POST'])
 @login_required
 def export_computer_assistate_report(cid):
     """Export note of a case"""
@@ -152,10 +159,6 @@ def export_computer_assistate_report(cid):
                                                 type_req=request.args.get("type"), 
                                                 note=case.computer_assistate_report, 
                                                 download_filename=f"case_{case.uuid}_computer_assistate_report")
-            try:
-                CommonModel.delete_temp_folder()
-            except OSError:
-                pass
             if isinstance(res, dict):
                 return res, 400
             flowintel_log("audit", 200, "Export computer assisted report of a case", User=current_user.email, CaseId=cid, ExportType=request.args.get("type"))
@@ -240,7 +243,7 @@ def get_hedgedoc_notes(cid):
 # Note Template #
 #################
 
-@case_blueprint.route("/<cid>/get_note_template", methods=['GET'])
+@case_blueprint.route("/<cid>/get_note_template", methods=['POST'])
 @login_required
 def get_note_template(cid):
     """Get note template of a case"""
@@ -321,18 +324,17 @@ def modif_note_template_content(cid):
 @login_required
 def export_notes_template(cid):
     """Export note of a case"""
+    from .note_export import export_payload
+
     case = CommonModel.get_case(cid)
     if case:
         if not check_user_private_case(case):
             flowintel_log("audit", 403, "Export notes template of a case: Private case: Permission denied", User=current_user.email, CaseId=cid)
             return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
         if "type" in request.args:
-            if "content" in request.json:
-                res = CommonModel.export_notes_core(case_task_id=cid, type_req=request.args.get("type"), note=request.json["content"])
-                try:
-                    CommonModel.delete_temp_folder()
-                except OSError:
-                    pass
+            payload = export_payload()
+            if "content" in payload:
+                res = CommonModel.export_notes_core(case_task_id=cid, type_req=request.args.get("type"), note=payload["content"])
                 if isinstance(res, dict):
                     flowintel_log("error", 400, "Export notes template of a case failed", User=current_user.email, CaseId=cid, ExportType=request.args.get("type"), ErrorMessage=res.get("message"))
                     return res, 400
@@ -343,7 +345,7 @@ def export_notes_template(cid):
     return {"message": "Case not found", 'toast_class': "danger-subtle"}, 404
 
 
-@case_blueprint.route("/<cid>/remove_note_template", methods=['GET'])
+@case_blueprint.route("/<cid>/remove_note_template", methods=['POST'])
 @login_required
 @editor_required
 def remove_note_template(cid):
@@ -365,23 +367,44 @@ def remove_note_template(cid):
 
 @case_blueprint.route("/<cid>/report", methods=['GET'])
 @login_required
-@admin_required
+@editor_required
 def case_report(cid):
     """Render the report builder page for a case"""
     case = CommonModel.get_case(cid)
     if not case:
         abort(404)
-    return render_template("case/case_report.html", case=case)
+    if not CommonModel.can_view_case(case, current_user):
+        abort(403)
+    can_save_to_case = current_user.is_admin() or CommonModel.get_present_in_case(case.id, current_user)
+    return render_template(
+        "case/case_report.html", case=case, can_save_to_case=can_save_to_case,
+        can_sign_report=gpg_enabled(),
+    )
 
 
 @case_blueprint.route("/<cid>/report/generate", methods=['POST'])
 @login_required
-@admin_required
+@editor_required
 def case_report_generate(cid):
     """Generate and return the Markdown report text for a case"""
     case = CommonModel.get_case(cid)
     if not case:
         return {"message": "Case not found"}, 404
+    if not CommonModel.can_view_case(case, current_user):
+        return {"message": "Permission denied"}, 403
+
+    opts = request.json or {}
+    if (opts.get("include_audit") or opts.get("include_timeline")) and not current_user.is_admin():
+        return {"message": "Only administrators can include audit logs or timeline in a case report."}, 403
+
+    report_section_keys = (
+        "include_metadata", "include_title", "include_description",
+        "include_tasks", "include_files", "include_notes",
+        "include_tags", "include_objects", "include_standalone_attributes", "include_taxonomies",
+        "include_audit", "include_timeline",
+    )
+    if not any(opts.get(k) for k in report_section_keys):
+        return {"message": "Select at least one section to include in the report."}, 400
 
     import re as _re_mod
     _re_colour = _re_mod.compile(r'^#[0-9a-fA-F]{6}$')
@@ -433,17 +456,6 @@ def case_report_generate(cid):
         small = f'<small><b class="tg-tx">{_esc(galaxy_type)}</b></small> ' if galaxy_type else ''
         return f'<span class="tg-chip is-gx" title="{_esc(label)}"><i class="fas fa-circle-dot"></i><span>{small}{_esc(value)}</span></span>'
 
-    opts = request.json or {}
-
-    report_section_keys = (
-        "include_metadata", "include_title", "include_description",
-        "include_tasks", "include_files", "include_notes",
-        "include_tags", "include_objects", "include_taxonomies",
-        "include_audit", "include_timeline",
-    )
-    if not any(opts.get(k) for k in report_section_keys):
-        return {"message": "Select at least one section to include in the report."}, 400
-
     tasks = case.tasks.all()
 
     try:
@@ -488,7 +500,8 @@ def case_report_generate(cid):
             lines.append("- **Organisations:** —")
 
         linked = Case.query.join(Case_Link_Case, Case_Link_Case.case_id_2 == Case.id)\
-                            .filter(Case_Link_Case.case_id_1 == case.id).all()
+                            .filter(Case_Link_Case.case_id_1 == case.id,
+                                    CommonModel.visible_case_filter(current_user)).all()
         if linked:
             lines.append("- **Linked cases:** " + ", ".join(f"{lc.title} (#{lc.id})" for lc in linked))
         else:
@@ -509,7 +522,7 @@ def case_report_generate(cid):
         if case.ticket_id:
             lines.append(f"- **Ticket ID:** {case.ticket_id}")
 
-        case_connectors = CommonModel.get_case_connectors_name(cid)
+        case_connectors = CommonModel.get_case_connectors_name(case.id, current_user)
         if case_connectors:
             lines.append("- **Connectors:** " + ", ".join(case_connectors))
 
@@ -616,10 +629,7 @@ def case_report_generate(cid):
             has_notes = True
             lines.append("#### Case note")
             lines.append("")
-            resolved_case_note = resolve_variables(case.notes, case_id=case.id)
-            lines.append("```")
-            lines.extend(line.replace("```", "") for line in resolved_case_note.splitlines())
-            lines.append("```")
+            lines.append(resolve_variables(case.notes, case_id=case.id))
             lines.append("")
 
         task_note_sections = CaseModel.get_all_notes(case)
@@ -630,10 +640,7 @@ def case_report_generate(cid):
             for section in task_note_sections:
                 section_text = section["text"] if isinstance(section, dict) else section
                 task_id = section["task_id"] if isinstance(section, dict) else None
-                resolved_section = resolve_variables(section_text, case_id=case.id, task_id=task_id)
-                lines.append("```")
-                lines.extend(line.replace("```", "") for line in resolved_section.splitlines())
-                lines.append("```")
+                lines.append(resolve_variables(section_text, case_id=case.id, task_id=task_id))
                 lines.append("")
 
         if not has_notes:
@@ -647,8 +654,8 @@ def case_report_generate(cid):
         lines.append("")
 
         task_ids = [t.id for t in tasks]
-        case_files = File.query.filter_by(case_id=case.id, task_id=None).all()
-        task_files = File.query.filter(File.task_id.in_(task_ids)).all() if task_ids else []
+        case_files = File.query.filter_by(case_id=case.id, task_id=None).filter(File.is_listed).all()
+        task_files = File.query.filter(File.task_id.in_(task_ids), File.is_listed).all() if task_ids else []
         all_files = case_files + task_files
 
         if all_files:
@@ -778,17 +785,57 @@ def case_report_generate(cid):
     return result
 
 
+@case_blueprint.route("/<cid>/report/sign", methods=['POST'])
+@login_required
+@editor_required
+def case_report_sign(cid):
+    """Sign the edited Markdown draft for a case."""
+    case = CommonModel.get_case(cid)
+    if not case:
+        return {"message": "Case not found"}, 404
+    if not CommonModel.can_view_case(case, current_user):
+        return {"message": "Permission denied"}, 403
+    if not gpg_enabled():
+        return {"message": "GPG signing is disabled."}, 409
+
+    data = request.get_json(silent=True)
+    markdown = data.get("markdown") if isinstance(data, dict) else None
+    if not isinstance(markdown, str) or not markdown.strip():
+        return {"message": "Enter Markdown before signing the draft."}, 400
+
+    try:
+        signature = sign_text(markdown)
+    except UnicodeEncodeError:
+        return {"message": "The draft contains invalid Unicode."}, 400
+    except Exception:
+        current_app.logger.exception("Could not sign edited case report")
+        return {"message": "Could not sign the draft."}, 500
+    if not signature or not signature.get("signature"):
+        return {"message": "Could not sign the draft."}, 500
+
+    flowintel_log("audit", 200, "Edited case report signed", User=current_user.email, CaseId=case.id)
+    return signature
+
+
 @case_blueprint.route("/<cid>/report/attach_pdf", methods=['POST'])
 @login_required
-@admin_required
+@editor_required
 def case_report_attach_pdf(cid):
     """Save the generated PDF report as a file attached to the case"""
     case = CommonModel.get_case(cid)
     if not case:
         return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
+    if not (current_user.is_admin() or CommonModel.get_present_in_case(case.id, current_user)):
+        return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
 
     if 'file' not in request.files or not request.files['file'].filename:
         return {"message": "No PDF provided", "toast_class": "warning-subtle"}, 400
+
+    for uploaded_file in request.files.values():
+        if uploaded_file.filename:
+            is_valid, error_message, _ = validate_file_size(uploaded_file)
+            if not is_valid:
+                return {"message": error_message, "toast_class": "danger-subtle"}, 400
 
     created_files = CaseModel.add_file_core(case, request.files, current_user)
     if created_files:

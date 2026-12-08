@@ -765,6 +765,8 @@ The `DB_*` variables tell Flowintel how to connect to PostgreSQL. Set them to ma
 
 Users can attach files to cases and tasks, for example evidence, screenshots, or reports. These files are stored on disk in the `uploads/files/` directory within the Flowintel installation, not in the database. `FILE_UPLOAD_MAX_SIZE` controls the maximum size of a single uploaded file, expressed in bytes. The default is 5 MB (5242880 bytes).
 
+Unsaved note image uploads expire 24 hours after their last renewal from the editor. The notification worker checks expired uploads at startup and every 15 minutes. Images that a saved note still references are kept.
+
 If you increase this limit, also update the `client_max_body_size` directive in `/etc/nginx/sites-available/flowintel` to match, otherwise NGINX will reject large uploads before they reach Flowintel. The value included in the NGINX template is `50M`, which comfortably covers the default upload limit. After changing the NGINX configuration, test and reload it:
 
 ```bash
@@ -1336,7 +1338,7 @@ Distribute `flowintel-signing-public.asc` to anyone who needs to verify your sig
 
 #### Verify a signature externally
 
-When a recipient downloads a signed report from Flowintel, they receive two files: the report itself (for example `case-report.pdf`) and a detached signature file (for example `case-report.pdf.sig`). To verify the signature outside of Flowintel:
+Download both the signed Markdown and its detached signature from the report builder. When sharing the PDF, include these two files so recipients can verify the Markdown.
 
 1. Import the Flowintel public key (only needed once):
 
@@ -1347,7 +1349,7 @@ When a recipient downloads a signed report from Flowintel, they receive two file
 2. Verify the signature against the report:
 
     ```bash
-    gpg --verify case-report.pdf.sig case-report.pdf
+    gpg --verify case-123-report.md.sig case-123-report.md
     ```
 
 3. GPG prints the result. A valid signature looks like:

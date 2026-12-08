@@ -207,25 +207,19 @@ def get_connector_instance(cid, iid):
 
 def get_instance_sharing_scope(instance):
     """Return the visibility scope for a connector instance."""
-    if getattr(instance, "sharing_scope", None) in {"personal", "org", "global"}:
-        return instance.sharing_scope
-    if instance.shared_org_id:
-        return "org"
-    if instance.global_api_key:
-        return "global"
-    return "personal"
+    return instance.effective_sharing_scope
 
 
-def is_instance_visible_to_user(instance, user):
+def is_instance_visible_to_user(instance, user, *, admin_catalog_access=True):
     """Return True if a connector instance is visible to the user."""
-    if user.is_admin():
+    if admin_catalog_access and user.is_admin():
         return True
 
     scope = get_instance_sharing_scope(instance)
     if scope == "global":
         return True
     if scope == "org":
-        return instance.shared_org_id == user.org_id
+        return instance.shared_org_id is not None and instance.shared_org_id == user.org_id
     return bool(get_user_instance_both(user_id=user.id, instance_id=instance.id))
 
 
@@ -815,12 +809,28 @@ def misp_get_event_metadata(loc_instance, api_key, event_identifier):
             "id": _misp_read_event_value(event, "id"),
             "uuid": _misp_read_event_value(event, "uuid"),
             "info": _misp_read_event_value(event, "info"),
+            "distribution": _misp_read_event_value(event, "distribution"),
+            "sharing_group_id": _misp_read_event_value(event, "sharing_group_id"),
             "timestamp": str(timestamp) if timestamp is not None else None,
             "timestamp_at": format_misp_sync_datetime(timestamp_at),
             "published": bool(_misp_read_event_value(event, "published")),
         }, None
     except Exception as e:
         return None, {"message": f"Error connecting to MISP: {e}", "toast_class": "danger-subtle", "status": 500}
+
+
+def misp_get_sharing_groups(instance, api_key):
+    """Return the sharing groups this connector's credentials can see."""
+    from pymisp import PyMISP
+
+    misp = PyMISP(instance.url, api_key, ssl=misp_ssl(), timeout=20)
+    groups = misp.sharing_groups(pythonify=True)
+    if not isinstance(groups, list):
+        raise ValueError("MISP rejected the sharing group lookup")
+    return [
+        {"id": int(group.id), "name": group.name}
+        for group in groups if group.get("active", True) not in (False, "0")
+    ]
 
 
 def get_connector_sync_logs(case_id, case_connector_instance_id, limit=50):
@@ -1318,10 +1328,15 @@ def get_misp_conflict_followup_action(conflict, resolution, resolution_payload=N
             "selected_objects",
             "selected_standalone_attrs",
             "selected_object_attributes",
+            "selected_case_fields",
+            "selected_tasks",
             "module",
             "case_task_instance_id",
             "force_conflict_resolution",
             "create_extended_event",
+            "event_info",
+            "distribution",
+            "sharing_group_id",
         ]:
             payload.pop(key, None)
         if resolution == "prefer_flowintel":
