@@ -4,6 +4,11 @@
   // Toggle the side navigation
   $(document).ready(function() {
     $("#sidebarToggle, #sidebarToggleTop").on('click', function(e) {
+      // phone: the menu is a drawer over the page, its desktop state is left alone
+      if (this.id === 'sidebarToggleTop' && window.innerWidth < 768) {
+        $("body").toggleClass("fi-menu-open");
+        return;
+      }
       
       $("body").toggleClass("sidebar-toggled");
       $(".sidebar").toggleClass("toggled");
@@ -29,12 +34,20 @@
     }
   })
 
+  // phone drawer: closed by its backdrop, by Escape, by a link and when the window grows
+  $(document).ready(function() {
+    $('<div class="fi-menu-backdrop" aria-hidden="true"></div>').appendTo('body').on('click', function() { $("body").removeClass("fi-menu-open") });
+    $(document).on('keydown', function(e) { if (e.key === 'Escape') $("body").removeClass("fi-menu-open") });
+    $('.sidebar').on('click', 'a[href]:not([data-bs-toggle])', function() { $("body").removeClass("fi-menu-open") });
+  })
+
   // Close any open menu accordions when window is resized below 768px
   $(window).resize(function() {
     resize()
   });
 
   function resize() {  
+    if ($(window).width() >= 768) $("body").removeClass("fi-menu-open");
     if ($(window).width() < 768) {
       $('.sidebar .collapse').collapse('hide');
     };

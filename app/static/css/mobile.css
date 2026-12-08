@@ -1,0 +1,188 @@
+/*
+ * mobile.css — phones and small tablets. Loaded last by base.html, after every page
+ * stylesheet, so a page keeps its own desktop rules and only gets these fixes on small screens.
+ *   ≤ 768px : tablet portrait and big phones
+ *   ≤ 576px : phones
+ */
+
+@media (max-width: 768px) {
+    /* nothing may push the page sideways: wide content scrolls inside its own box */
+    html, body { overflow-x: clip; }
+    main img, main video, main iframe { max-width: 100%; height: auto; }
+    pre, .table-responsive { max-width: 100%; overflow-x: auto; }
+
+    /* tables too wide for the screen scroll horizontally inside their card */
+    main table.table:not(.ct-no-scroll) { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    main table.table:not(.ct-no-scroll) > :is(thead, tbody, tfoot) { display: table; width: 100%; min-width: max-content; }
+    main table.table:not(.ct-no-scroll) th, main table.table:not(.ct-no-scroll) td { white-space: nowrap; }
+
+    /* modals use the whole width */
+    .modal-dialog { margin: .5rem; }
+    .modal-dialog:not(.modal-sm) { max-width: none; }
+
+    /* toolbars and button rows wrap instead of overflowing */
+    .btn-toolbar, .ct-toolbar, .cl-toolbar, .ctx-header-actions, .ctx-filterbar { flex-wrap: wrap; }
+}
+
+@media (max-width: 576px) {
+    /* forms written as two half-width columns: one column */
+    .row > .w-50, .row > .w-25, .row > .w-75 { width: 100% !important; }
+    form .row > [class*="col-"]:not([class*="col-sm"]):not([class*="col-md"]):not([class*="col-lg"]):not(.col-auto) { flex: 0 0 100%; max-width: 100%; }
+
+    /* case tiles: id, icons and status on the first line, the title below over the full width */
+    .cl-tile { padding: 14px 14px 12px; }
+    .cl-tile-head { flex-wrap: wrap; row-gap: 6px; }
+    .cl-tile-head > .cl-tile-title { order: 10; flex: 1 0 100%; }
+
+    /* page headers: title and actions stacked */
+    .ctx-header { padding: 16px; }
+    .ctx-header-title { font-size: 1.25rem; }
+
+    /* touch targets: at least 40px */
+    .ct-icon-btn { min-width: 36px; min-height: 36px; }
+    /* fold / collapse buttons stay small */
+    .fi-fold-btn, .btn.fi-collapse, .btn-sm[data-bs-toggle="collapse"], .ct-icon-btn[data-bs-toggle="collapse"] { width: 28px; height: 28px; min-width: 0; min-height: 0; padding: 0; }
+    .btn-sm { padding: .4rem .7rem; }
+
+    /* the "new task" button floats bottom right, above the content, out of the way of the tabs */
+    span#createTask { left: 16px !important; bottom: 16px !important; position: fixed !important; z-index: 1020; }
+
+    /* calendars: the toolbar wraps, the title gets smaller */
+    .fc .fc-toolbar { flex-wrap: wrap; gap: 8px; }
+    .fc .fc-toolbar-title { font-size: 1.1rem; }
+
+    /* tabs scroll sideways instead of wrapping on three lines */
+    .ct-tabs, .nav-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .ct-tabs > li, .nav-tabs > li { flex: none; }
+
+    /* fi-modals: full screen sheet */
+    .fi-modal .modal-dialog { margin: 0; min-height: 100%; }
+    .fi-modal .modal-content { min-height: 100vh; border-radius: 0; }
+}
+
+@media (max-width: 768px) {
+    /* page header shell: its grid track must not grow past the screen with a long search field */
+    .ctx-shell { grid-template-columns: minmax(0, 1fr) !important; }
+    .ctx-shell > *, .ctx-header, .ctx-header-main, .ctx-header-top, .ctx-header-heading { min-width: 0; max-width: 100%; }
+    .ctx-header-title, .ctx-header-description { overflow-wrap: anywhere; }
+}
+
+/* ── phone menu: a drawer from the left, with labels, over a dimmed page ── */
+@media (max-width: 767.98px) {
+    .sidebar, .sidebar.toggled {
+        width: 16rem !important; height: 100vh; height: 100dvh; overflow-y: auto !important; overflow-x: hidden;
+        transform: translateX(-105%); transition: transform .2s ease; z-index: 1045;
+    }
+    body.fi-menu-open .sidebar { transform: none; }
+    .fi-menu-backdrop { display: none; }
+    body.fi-menu-open .fi-menu-backdrop { display: block; position: fixed; inset: 0; z-index: 1044; background: rgba(7, 13, 40, .5); }
+    body.fi-menu-open { overflow: hidden; }
+    main, body.sidebar-toggled main { padding-left: 0 !important; }
+    footer.site-footer, body.sidebar-toggled footer.site-footer { margin-left: 0 !important; }
+
+    /* labels next to the icons, sub-menus open in place */
+    .sidebar .nav-item .nav-link, .sidebar.toggled .nav-item .nav-link { display: block; width: 100%; text-align: left; padding: .8rem 1rem; }
+    .sidebar .nav-item .nav-link i { font-size: 1rem; margin-right: .5rem; }
+    .sidebar .nav-item .nav-link span, .sidebar.toggled .nav-item .nav-link span { display: inline; font-size: .95rem; }
+    .sidebar .nav-item .collapse, .sidebar.toggled .nav-item .collapse { position: relative; left: 0; top: 0; margin: 0 1rem; z-index: 1; }
+    .sidebar .nav-item .collapse .collapse-inner { box-shadow: none; }
+    .sidebar #sidebarToggle, .sidebar > .text-center:has(#sidebarToggle) { display: none !important; }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+
+/* phone: the table / cards switches are hidden, the lists show as cards */
+@media (max-width: 576px) { .fi-hide-phone { display: none !important; } }
+
+@media (max-width: 576px) {
+    /* case header: the title over the whole width, the action buttons on one line under it */
+    .case-header-card { padding: 16px; }
+    .case-header-top { flex-direction: column; align-items: stretch; gap: 12px; }
+    .case-title { font-size: 1.35rem; overflow-wrap: anywhere; }
+    .case-header-actions { justify-content: flex-start; }
+
+    /* task cards: no deep left indent, the text uses the width */
+    .ct-main { padding: 12px 12px 10px; gap: 8px; }
+    .ct-meta, .ct-desc, .ct-main > .tg-row { padding-left: 0; }
+    .ct-subtasks, .ct-people, .ct-foot { margin-left: 0; }
+    .ct-head .task-drag-handle { width: 22px; min-width: 22px; padding: 0; }
+    .ct-main-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 576px) {
+    /* case info (marking, created, modified…): two per line instead of one long column */
+    .case-meta-grid { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .case-meta-grid .case-meta-item { min-width: 0; margin: 0; flex-wrap: wrap; row-gap: 2px; }
+    .case-meta-grid .case-meta-item .meta-value { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 576px) {
+    /* page headers (page_header macro): title and description first, the buttons on their own line below */
+    .ctx-header-top { flex-direction: column; align-items: stretch; gap: .75rem; }
+    .ctx-header-actions, .ctx-header-aside { margin-left: 0; flex-wrap: wrap; justify-content: flex-start; }
+}
+
+@media (max-width: 576px) {
+    /* segmented switches (Active / New / Reviewing…): scroll sideways inside the card */
+    .cl-view { max-width: 100%; overflow-x: auto; scrollbar-width: none; flex-wrap: nowrap; }
+    .cl-view > * { flex: none; }
+    /* alert details: title and source first, the buttons (close, open case…) below */
+    .al-detail-head { flex-direction: column; }
+    .al-detail-head > :last-child { width: 100%; }
+}
+
+@media (max-width: 576px) {
+    /* header filters (Ongoing / Overdue / Finished…): one clean line, icon beside the label, scrolls if too long */
+    .ctx-seg { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .ctx-seg button { flex: none; white-space: nowrap; padding: .35rem .75rem; }
+    /* "N per page" is useless on a phone: the default page size stays */
+    .cl-per-page { display: none !important; }
+}
+
+@media (max-width: 576px) {
+    /* tag / galaxy picker (misp-index-filter-browser): a bottom sheet over the whole width, the deepest
+       column only (the path at the top goes back up); tap above the sheet to close it */
+    .ifb-panel:not(.is-embedded) {
+        left: 0 !important; right: 0; top: auto !important; bottom: 0; width: 100vw !important; max-height: 85dvh;
+        border-radius: 16px 16px 0 0 !important;
+    }
+    .ifb-panel .ifb-cols > .ifb-col { display: none; }
+    .ifb-panel .ifb-cols > .ifb-col:last-child { display: flex; flex: 1 1 auto; width: 100% !important; }
+    .ifb-panel .ifb-cols > .ifb-col:last-child .ifb-stack { flex-basis: auto !important; flex: 1 1 auto; }
+    .ifb-panel .ifb-row { min-height: 40px; }
+}
+
+/* "+N" at the end of a row that scrolls sideways (js/mobile.js) */
+.fi-more { position: absolute; z-index: 3; transform: translate(-100%, -50%); display: inline-flex; align-items: center;
+    height: 26px; padding: 0 9px; border: 1px solid var(--bs-border-color); border-radius: 999px;
+    background: var(--bs-body-bg); color: var(--fi-accent, #1f3763); font-size: .75rem; font-weight: 700;
+    box-shadow: -8px 0 10px var(--bs-body-bg); }
+.fi-more[hidden] { display: none; }
+@media (min-width: 577px) { .fi-more { display: none !important; } }
+
+@media (max-width: 576px) {
+    /* context tables (custom tags, taxonomies, galaxies): each row becomes a small card —
+       the name over the full width, then the other values with their label, actions on the right */
+    .ctx-table-wrap { overflow: visible; }
+    .ctx-table, .ctx-table tbody { display: block; width: 100%; }
+    .ctx-table thead { display: none; }
+    .ctx-table tr.ctx-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 14px;
+        border-bottom: 1px solid var(--bs-border-color-translucent); }
+    .ctx-table tr.ctx-row > td { display: block; width: auto !important; padding: 0 !important; border: 0 !important; white-space: normal; }
+    .ctx-table tr.ctx-row > td.ctx-col-toggle { flex: none; }
+    /* the name (or tag) is the headline of the card, without a label; other values keep theirs */
+    .ctx-table tr.ctx-row > td:is([data-label="Name"], [data-label="Tag"]) { order: -1; flex: 1 1 calc(100% - 40px); min-width: 0; font-weight: 600; }
+    .ctx-table tr.ctx-row > td.ctx-col-toggle { order: -2; }
+    .ctx-table tr.ctx-row > td:is([data-label="Name"], [data-label="Tag"]) * { max-width: 100% !important; white-space: normal !important; overflow-wrap: anywhere; text-overflow: clip !important; }
+    .ctx-table tr.ctx-row > td[data-label]:not(.ctx-col-end):not([data-label="Name"]):not([data-label="Tag"])::before {
+        content: attr(data-label); display: block; font-size: .68rem; font-weight: 700; letter-spacing: .04em;
+        text-transform: uppercase; color: var(--bs-secondary-color); margin-bottom: 2px; }
+    .ctx-table tr.ctx-row > td.ctx-col-end { margin-left: auto; }
+    .ctx-table tr.ctx-row > td.ctx-hide-sm { display: none; }
+    .ctx-table tr.ctx-detail-row, .ctx-table tr.ctx-detail-row > td { display: block; width: 100%; }
+}
+@media (max-width: 576px) {
+    /* an on/off switch sits at the right of the name, no label needed */
+    .ctx-table tr.ctx-row > td:is([data-label="Enabled"], [data-label="Active"]) { order: -1; flex: none; }
+    .ctx-table tr.ctx-row > td:is([data-label="Enabled"], [data-label="Active"])::before { content: none !important; }
+    .ctx-table tr.ctx-row > td:is([data-label="Name"], [data-label="Tag"]) { flex-basis: calc(100% - 100px); }
+}
