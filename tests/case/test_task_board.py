@@ -5,8 +5,12 @@ from datetime import datetime, timezone
 
 import pytest
 from flask.sessions import SecureCookieSessionInterface
+from sqlalchemy import event
 
-from app.db_class.db import Case, Case_Org, Status, Task, User, db
+from app.db_class.db import (
+    Case, Case_Org, Custom_Tags, File, Status, Subtask, Tags, Task, Task_Custom_Tags,
+    Task_Tags, Task_User, User, db,
+)
 
 
 def login(client, app, key):
@@ -93,6 +97,100 @@ def test_board_requested_task_approver_only_approve_or_reject(client, app):
     assert allowed == {statuses["Approved"], statuses["Rejected"]}
     login(client, app, "queuer")
     assert board(client, cid).json["tasks"][0]["allowed_status_ids"] == []
+
+
+@pytest.mark.parametrize(("key", "privileged", "may_reopen"), [
+    ("queue_admin", True, False),
+    ("caseadmin", True, True),
+    ("editor", False, True),
+])
+def test_board_destinations_respect_parent_case_reopening(client, app, key, privileged, may_reopen):
+    cid, tid, statuses = make_case(client, app, privileged=privileged, orgs_of=(key,), status="Finished")
+    with app.app_context():
+        db.session.get(Case, cid).completed = True
+        db.session.get(Task, tid).completed = True
+        db.session.commit()
+
+    login(client, app, key)
+    task = board(client, cid).json["tasks"][0]
+    assert set(task["allowed_status_ids"]) == (set(statuses.values()) - {statuses["Finished"]} if may_reopen else set())
+    response = client.post(f"/case/{cid}/change_task_status/{tid}", json={"status": statuses["Ongoing"]})
+    assert response.status_code == (200 if may_reopen else 403)
+
+
+def test_board_loads_related_data_without_queries_per_task(client, app):
+    cid, tid, statuses = make_case(client, app)
+    with app.app_context():
+        editor = User.query.filter_by(api_key="editor_api_key").one()
+        tag = Tags(name="test:board")
+        custom_tag = Custom_Tags(name="Board custom tag")
+        db.session.add_all([tag, custom_tag])
+        db.session.flush()
+        db.session.add_all([
+            Task_User(task_id=tid, user_id=editor.id),
+            Task_Tags(task_id=tid, tag_id=tag.id),
+            Task_Custom_Tags(task_id=tid, custom_tag_id=custom_tag.id),
+            File(task_id=tid, name="evidence.txt", uuid=str(uuid.uuid4())),
+            Subtask(task_id=tid, description="Open"),
+            Subtask(task_id=tid, description="Complete", completed=True),
+        ])
+        db.session.commit()
+        editor_id = editor.id
+        engine = db.engine
+
+    def load_with_query_count():
+        selects = []
+
+        def count_select(conn, cursor, statement, params, context, executemany):
+            if statement.lstrip().upper().startswith("SELECT"):
+                selects.append(statement)
+
+        event.listen(engine, "before_cursor_execute", count_select)
+        try:
+            response = board(client, cid)
+        finally:
+            event.remove(engine, "before_cursor_execute", count_select)
+        assert response.status_code == 200
+        return response.json["tasks"], len(selects)
+
+    login(client, app, "editor")
+    one_task, small_count = load_with_query_count()
+    with app.app_context():
+        db.session.add_all([
+            Task(case_id=cid, title=f"Board task {i}", uuid=str(uuid.uuid4()),
+                 case_order_id=i, status_id=statuses["Created"])
+            for i in range(2, 101)
+        ])
+        db.session.commit()
+
+    tasks, large_count = load_with_query_count()
+    assert len(tasks) == 100
+    assert large_count == small_count
+    assert tasks[0] == one_task[0]
+    assert [user["id"] for user in tasks[0]["users"]] == [editor_id]
+    assert tasks[0]["is_current_user_assigned"]
+    assert [tag["name"] for tag in tasks[0]["tags"]] == ["test:board"]
+    assert [tag["name"] for tag in tasks[0]["custom_tags"]] == ["Board custom tag"]
+    assert (tasks[0]["nb_files"], tasks[0]["nb_subtasks"], tasks[0]["nb_open_subtasks"]) == (1, 2, 1)
+    assert tasks[1]["users"] == tasks[1]["tags"] == tasks[1]["custom_tags"] == []
+    assert (tasks[1]["nb_files"], tasks[1]["nb_subtasks"], tasks[1]["nb_open_subtasks"]) == (0, 0, 0)
+
+
+def test_board_detail_is_independent_of_list_filters_and_scoped_to_case(client, app):
+    cid, tid, _ = make_case(client, app, is_private=True)
+    other_cid, other_tid, _ = make_case(client, app)
+    login(client, app, "editor")
+    assert client.get(f"/case/{cid}/sort_tasks?q=does-not-match").json["tasks"] == []
+    response = client.get(f"/case/{cid}/task_board/{tid}")
+    assert response.status_code == 200
+    assert response.json["id"] == tid
+    assert response.json["title"] == "Board task"
+    assert response.json["subtasks"] == []
+    assert client.get(f"/case/{cid}/task_board/{other_tid}").status_code == 404
+    assert client.get(f"/case/{other_cid}/task_board/{tid}").status_code == 404
+
+    login(client, app, "queuer")
+    assert client.get(f"/case/{cid}/task_board/{tid}").status_code == 403
 
 
 @pytest.mark.parametrize("mode", ["browser", "api"])

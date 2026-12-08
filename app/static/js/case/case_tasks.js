@@ -530,7 +530,7 @@ export default {
 
 			<div class="ct-title-row">
 				<i class="fa-solid fa-angle-right ct-chevron"></i>
-				<span class="cl-id ct-num">#[[ key_loop + 1 ]]</span>
+				<span v-if="key_loop != null" class="cl-id ct-num">#[[ key_loop + 1 ]]</span>
 				<span class="ct-title">[[ task.title ]]</span>
 				<span v-if="status_info" :class="['cl-status', 'cl-status--' + task_status.style, 'ct-status']">
 					<i :class="task_status.icon"></i>[[ task_status.name ]]

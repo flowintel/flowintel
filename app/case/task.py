@@ -119,8 +119,7 @@ def create_task(cid):
 def _set_new_task_status(cid, task, status):
     """Put a task just created in the status of the board column it was added from,
     only if the user may move it there (same rules as a status change)."""
-    if not TaskModel.can_set_status(task, status.id, current_user) or (
-            status.name == "Finished" and not TaskModel.can_complete_task(task, current_user)):
+    if not TaskModel.can_set_status(task, status.id, current_user):
         flash(f"The task stays in its first status: you cannot put it in '{status.name}'", "warning")
         return
     if TaskModel.change_task_status(status.id, task, current_user):
@@ -556,15 +555,15 @@ def change_task_status(cid, tid):
                     
                     try:
                         status_obj = CommonModel.get_status(status)
-                        if status_obj and status_obj.id != task.status_id and not TaskModel.can_set_status(task, status_obj.id, current_user):
-                            flowintel_log("audit", 403, f"Change task status denied: '{status_obj.name}' not allowed from the current status", User=current_user.email, CaseId=cid, TaskId=tid)
-                            return {"message": f"You cannot move this task to '{status_obj.name}'", "toast_class": "warning-subtle"}, 403
                         if status_obj and status_obj.name == "Finished" and not TaskModel.can_complete_task(task, current_user):
                             flowintel_log("audit", 403, "Change task status denied: Final review requires an approver", User=current_user.email, CaseId=cid, TaskId=tid)
                             return {"message": "Only Admin, Case Admin or Queue Admin can complete privileged tasks", "toast_class": "warning-subtle"}, 403
                         if task.completed and status_obj and status_obj.name != "Finished" and not TaskModel.can_reopen_task(task, current_user):
                             flowintel_log("audit", 403, "Change task status denied: Privileged case revival requires Admin or Case Admin", User=current_user.email, CaseId=cid, TaskId=tid)
                             return {"message": "Only Admin or Case Admin can revive a privileged case by reopening a task", "toast_class": "warning-subtle"}, 403
+                        if status_obj and status_obj.id != task.status_id and not TaskModel.can_set_status(task, status_obj.id, current_user):
+                            flowintel_log("audit", 403, f"Change task status denied: '{status_obj.name}' not allowed from the current status", User=current_user.email, CaseId=cid, TaskId=tid)
+                            return {"message": f"You cannot move this task to '{status_obj.name}'", "toast_class": "warning-subtle"}, 403
                         if TaskModel.change_task_status(status, task, current_user):
                             db.session.commit()
                             status_name = status_obj.name if status_obj else str(status)
@@ -685,6 +684,21 @@ def task_board(cid):
         flowintel_log("audit", 403, "Task board: Private case: Permission denied", User=current_user.email, CaseId=cid)
         return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
     return TaskModel.get_task_board(case, current_user), 200
+
+
+@task_blueprint.route("/<int:cid>/task_board/<int:tid>", methods=['GET'])
+@login_required
+def task_board_detail(cid, tid):
+    """Load one board task independently of the task list's filters and pagination."""
+    case = CommonModel.get_case(cid)
+    if not case:
+        return {"message": "Case not found", "toast_class": "danger-subtle"}, 404
+    if not check_user_private_case(case):
+        return {"message": "Permission denied", "toast_class": "danger-subtle"}, 403
+    task = CommonModel.get_task(tid)
+    if not task or task.case_id != case.id:
+        return {"message": "Task not found", "toast_class": "danger-subtle"}, 404
+    return TaskModel.get_task_info([task], current_user)[0], 200
 
 
 @task_blueprint.route("/<cid>/sort_tasks", methods=['GET'])

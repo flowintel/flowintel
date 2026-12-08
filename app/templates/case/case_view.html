@@ -1007,7 +1007,7 @@
         </div>
 
         <!-- Board: search and quick filters highlight the matching cards (nothing is hidden, the board can still be reordered), full screen -->
-        <div v-if="task_view === 'board'" class="tb-toolbar">
+        <div v-if="task_view === 'board' && !board_task" class="tb-toolbar">
             <div class="ct-search">
                 <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
                 <input autocomplete="off" v-model="board_filter.q" type="search" class="form-control form-control-sm" placeholder="Search task by title" />
@@ -1026,7 +1026,7 @@
 
         <div v-if="task_view !== 'board'" class="ct-search">
             <i class="fa-solid fa-magnifying-glass ct-search-icon"></i>
-            <input autocomplete="off" @input="onInput" type="search" class="form-control form-control-sm" placeholder='Search task by title' />
+            <input autocomplete="off" :value="search_query" @input="onInput" type="search" class="form-control form-control-sm" placeholder='Search task by title' />
             <button type="button" class="btn btn-sm" :class="has_active_filters ? 'btn-filter-active' : 'btn-outline-primary'" data-bs-toggle="modal" data-bs-target="#modalFilter" :title="has_active_filters ? 'Filter applied - click to edit' : 'Filter tasks'">
                 <i class="fa-solid fa-filter fa-sm me-1"></i> Filter
             </button>
@@ -1115,8 +1115,22 @@
             </ul>
 
             <template v-if="tasks_tab == 'main' && task_view === 'board'">
-                <task_board ref="task_board_ref" :case-id="cases_info.case.id" :status-info="status_info" :filter="board_filter"
+                <task_board v-show="!board_task" ref="task_board_ref" :case-id="cases_info.case.id"
+                            :status-info="status_info" :filter="board_filter" :active="!board_task"
                             @open-task="open_task_from_board" @changed="on_board_changed"></task_board>
+                <div v-if="board_task">
+                    <button type="button" class="btn btn-outline-primary btn-sm my-2" @click="close_board_task">
+                        <i class="fa-solid fa-arrow-left me-1"></i> Back to board
+                    </button>
+                    <div :id="'task-' + board_task.id" class="ct-item">
+                        <case_tasks :key="board_task.id" :task="board_task" :cases_info="cases_info"
+                                    :users_in_case="users_in_case" :status_info="status_info" :open_closed="open_closed"
+                                    :task_modules="task_modules" :can_drag_reorder="false"
+                                    :key_loop="board_task.case_order_id > 0 ? board_task.case_order_id - 1 : undefined"
+                                    @note-files-deleted="remove_deleted_note_files"
+                                    @task-deleted="on_board_task_deleted"></case_tasks>
+                    </div>
+                </div>
             </template>
             <template v-else-if="tasks_tab == 'main'">
                 <div v-if="shown_task_view === 'table' && cases_info.tasks.length" class="ct-thead">
@@ -1742,8 +1756,9 @@
                 const link_modal_open = ref(false)
 
 
-                // Task board: a card opens its task in the list; a move refreshes the counters and the list
                 const task_board_ref = ref(null)
+                const board_task = ref(null)
+                let board_task_request
                 const board_filter = ref({ q: '', mine: false, unassigned: false, late: false, hide_done: false })
                 const board_fullscreen = ref(false)
                 function toggle_board_fullscreen() {
@@ -1753,11 +1768,41 @@
                 }
                 document.addEventListener('fullscreenchange', () => { board_fullscreen.value = !!document.fullscreenElement })
                 async function open_task_from_board(task) {
-                    if (document.fullscreenElement) await document.exitFullscreen()
-                    set_task_view('cards')
-                    await nextTick()
-                    await calendar_navigate({ tab: 'main', task: task.id, completed: task.completed })
+                    board_task_request?.abort()
+                    board_task_request = new AbortController()
+                    const { signal } = board_task_request
+                    try {
+                        const res = await fetch(`/case/${cases_info.value.case.id}/task_board/${task.id}`, { signal })
+                        if (!res.ok) {
+                            if (!signal.aborted) display_toast(res)
+                            return
+                        }
+                        const detail = await res.json()
+                        if (signal.aborted) return
+                        board_task.value = detail
+                        await nextTick()
+                        const panel = document.getElementById('collapse' + detail.id)
+                        if (!signal.aborted && panel) {
+                            bootstrap.Collapse.getOrCreateInstance(panel, { toggle: false }).show()
+                        }
+                    } catch {
+                        if (!signal.aborted) create_message('Could not open the task.', 'danger-subtle')
+                    }
                 }
+                function close_board_task() {
+                    board_task_request?.abort()
+                    if (!board_task.value) return
+                    url_list_toggle('task', board_task.value.id, false)
+                    url_set('task_tab_' + board_task.value.id, null)
+                    board_task.value = null
+                    if (task_view.value === 'board' && tasks_tab.value === 'main') task_board_ref.value?.reload()
+                    on_board_changed()
+                }
+                function on_board_task_deleted(file_ids) {
+                    on_task_deleted(file_ids)
+                    close_board_task()
+                }
+                watch([task_view, tasks_tab], close_board_task)
                 function on_board_changed() {
                     fetch_open_closed()
                     fetch_sorted_tasks()
@@ -2092,6 +2137,7 @@
                 // Closing a section closes what is open inside it, so reopening it starts clean
                 function close_section_content(name) {
                     if (name === 'tasks') {
+                        close_board_task()
                         document.querySelectorAll('#collapseTasks .collapse.show').forEach(el => el.classList.remove('show'))
                         url_set('task', null)
                         url_clear_prefix('task_tab_')
@@ -2423,6 +2469,7 @@
                     for (const task of cases_info.value.tasks) {
                         task.files = task.files.filter(remaining)
                     }
+                    if (board_task.value) board_task.value.files = board_task.value.files.filter(remaining)
                 }
 
                 function on_task_deleted(file_ids) {
@@ -2905,7 +2952,9 @@
                     timeline_view_mode,
                     subtab_misp,
                     tasks_tab,
-                    task_view, set_task_view, task_narrow, shown_task_view, task_board_ref, open_task_from_board, on_board_changed, board_filter, board_fullscreen, toggle_board_fullscreen, task_col_style, start_col_resize, reset_col_width,
+                    task_view, set_task_view, task_narrow, shown_task_view, task_board_ref, board_task, open_task_from_board,
+                    close_board_task, on_board_task_deleted, on_board_changed, board_filter, board_fullscreen,
+                    toggle_board_fullscreen, task_col_style, start_col_resize, reset_col_width,
                     is_exporting,
                     nb_misp_objects,
                     nb_misp_attrs,
@@ -2928,7 +2977,7 @@
                     remove_case_link,
                     getTextColor,
                     mapIcon,
-                    tag_filter_state,
+                    tag_filter_state, search_query,
                     on_tag_filter_change,
                     open_closed,
                     all_notes,

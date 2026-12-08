@@ -25,7 +25,8 @@
  * Styles: /static/css/components/task_board.css, and case/case_calendar.css for the preview.
  * Needs Sortable (js/vendor/Sortable.min.js).
  */
-import { display_toast } from '/static/js/toaster.js'
+import { create_message, display_toast } from '/static/js/toaster.js'
+import { postWithCsrf } from '/static/js/csrf.js'
 import user_chip from './user-chip.js'
 import tag_badge from './tag-badge.js'
 import loading_overlay from './loading_overlay.js'
@@ -47,6 +48,7 @@ export default {
         caseId: { type: Number, required: true },
         statusInfo: { type: Object, default: null },
         filter: { type: Object, default: () => ({}) },   // { q, mine, unassigned, late, hide_done }
+        active: { type: Boolean, default: true },
     },
     emits: ['open-task', 'changed'],
     setup(props, { emit, expose }) {
@@ -57,6 +59,7 @@ export default {
         const dragging = ref(null)          // the task being moved
         const columns_el = ref(null)
         let sortables = []
+        let load_request = 0
 
         function deadline_state(t) {
             if (!t.deadline || t.completed) return ''
@@ -107,16 +110,25 @@ export default {
         const order_number = computed(() => Object.fromEntries(open_order.value.map((t, i) => [t.id, i + 1])))
 
         async function load() {
+            const request = ++load_request
             loading.value = true
             try {
                 const res = await fetch('/case/' + props.caseId + '/task_board')
-                if (!res.ok) { display_toast(res); return }
+                if (!res.ok) {
+                    if (request === load_request) display_toast(res)
+                    return false
+                }
                 const data = await res.json()
+                if (request !== load_request) return false
                 tasks.value = data.tasks || []
                 can_edit.value = !!data.can_edit
                 loaded.value = true
+                return true
+            } catch {
+                if (request === load_request) create_message('Could not load the task board.', 'danger-subtle')
+                return false
             } finally {
-                loading.value = false
+                if (request === load_request) loading.value = false
             }
         }
 
@@ -157,13 +169,14 @@ export default {
         }
 
         async function post(url, body) {
-            const res = await fetch(url, {
-                method: 'POST',
-                headers: { 'X-CSRFToken': $('#csrf_token').val(), 'Content-Type': 'application/json' },
-                body: JSON.stringify(body),
-            })
-            if (!res.ok) display_toast(res)
-            return res.ok
+            try {
+                const res = await postWithCsrf(url, body)
+                if (!res.ok) display_toast(res)
+                return res
+            } catch {
+                create_message('Could not save the board change. Try again.', 'danger-subtle')
+                return null
+            }
         }
 
         // ── Changes, saved at once, with undo / redo ──
@@ -181,54 +194,70 @@ export default {
 
         async function run(change, side) {
             if (change.kind === 'status') {
-                if (!await api_status(change.task_id, change[side])) return false
-                // undoing a status change also puts the task back at its place in the order
-                if (side === 'from' && change.from_index != null) await api_order(change.task_id, change.from_index)
-                return true
+                const res = await api_status(change.task_id, change[side])
+                if (res?.ok && side === 'from' && change.from_index != null) {
+                    await api_order(change.task_id, change.from_index)
+                }
+                return res
             }
             return api_order(change.task_id, change[side])
         }
+
+        function can_replay(change, side) {
+            const task = find_task(change.task_id)
+            if (!can_edit.value || !task) return false
+            if (change.kind === 'order') return !task.completed
+            const expected = side === 'from' ? change.to : change.from
+            return task.status_id === expected && task.allowed_status_ids.includes(change[side])
+        }
+
         async function after_save() {
             saved_at.value = new Date()
             reset_task_items(props.caseId)     // the hover preview shows the new state
             emit('changed')
-            await load()
+            return load()
         }
         async function apply(change) {
             if (busy.value) return
             busy.value = true
             try {
-                if (await run(change, 'to')) {
-                    done.value.push(change)
+                const res = await run(change, 'to')
+                if (res?.ok) {
                     undone.value = []
-                    await after_save()
+                    const refreshed = await after_save()
+                    if (change.kind === 'order' || (refreshed && can_replay(change, 'from'))) {
+                        done.value.push(change)
+                    }
                 } else await load()
             } finally { busy.value = false }
         }
-        async function undo() {
-            const change = done.value[done.value.length - 1]
+        async function replay(history, destination, side) {
+            const change = history.at(-1)
             if (!change || busy.value) return
+            if (!can_replay(change, side)) {
+                history.pop()
+                create_message('This board change can no longer be replayed.', 'warning-subtle')
+                return
+            }
             busy.value = true
             try {
-                if (await run(change, 'from')) {
-                    done.value.pop()
-                    undone.value.push(change)
-                    await after_save()
-                } else await load()
+                const res = await run(change, side)
+                if (res?.ok) {
+                    history.pop()
+                    const refreshed = await after_save()
+                    const opposite = side === 'from' ? 'to' : 'from'
+                    if (change.kind === 'order' || (refreshed && can_replay(change, opposite))) {
+                        destination.push(change)
+                    }
+                } else {
+                    // A rejected change should not block the rest of the history. Keep transient failures retryable.
+                    if ([400, 403, 404, 409].includes(res?.status)) history.pop()
+                    await load()
+                }
             } finally { busy.value = false }
         }
-        async function redo() {
-            const change = undone.value[undone.value.length - 1]
-            if (!change || busy.value) return
-            busy.value = true
-            try {
-                if (await run(change, 'to')) {
-                    undone.value.pop()
-                    done.value.push(change)
-                    await after_save()
-                } else await load()
-            } finally { busy.value = false }
-        }
+        const undo = () => replay(done.value, undone.value, 'from')
+        const redo = () => replay(undone.value, done.value, 'to')
         function describe(change) {
             if (!change) return ''
             if (change.kind === 'status') return `"${change.title}": ${status_name(change.from)} → ${status_name(change.to)}`
@@ -238,7 +267,9 @@ export default {
             ? saved_at.value.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '')
 
         function change_status(task, status_id) {
-            const from_index = task.completed ? null : order_number.value[task.id] - 1
+            // Only finishing a task removes it from the open task order.
+            const from_index = !task.completed && status_name(status_id) === 'Finished'
+                ? order_number.value[task.id] - 1 : null
             return apply({ kind: 'status', task_id: task.id, title: task.title, from: task.status_id, to: status_id, from_index })
         }
 
@@ -315,6 +346,7 @@ export default {
             sortables = []
             if (!can_edit.value || !columns_el.value || typeof Sortable === 'undefined') return
             for (const list of columns_el.value.querySelectorAll('.tb-cards')) {
+                let original_next
                 sortables.push(new Sortable(list, {
                     group: 'task-board-' + props.caseId,
                     animation: 150,
@@ -330,23 +362,27 @@ export default {
                     scrollSpeed: 18,
                     preventOnFilter: false,
                     fallbackOnBody: true,
-                    onStart(e) { hide_preview(); dragging.value = find_task(e.item.dataset.taskId) },
+                    onStart(e) {
+                        original_next = e.item.nextSibling
+                        hide_preview()
+                        dragging.value = find_task(e.item.dataset.taskId)
+                    },
                     onMove(e) {
                         const t = dragging.value
                         const to = Number(e.to.dataset.statusId)
-                        if (!t) return false
+                        if (!t || busy.value) return false
                         if (to === t.status_id) return !t.completed
                         return t.allowed_status_ids.includes(to)
                     },
                     async onEnd(e) {
                         const t = dragging.value
                         dragging.value = null
+                        const moved = e.from !== e.to || e.oldIndex !== e.newIndex
+                        if (!moved) return
+                        // Restore the original DOM before Vue applies the saved order.
+                        e.from.insertBefore(e.item, original_next?.parentNode === e.from ? original_next : null)
                         if (!t) return
                         const to = Number(e.to.dataset.statusId)
-                        const moved = e.from !== e.to || e.oldIndex !== e.newIndex
-                        // Sortable moved the card outside Vue: put it back, Vue draws the new state
-                        e.from.insertBefore(e.item, e.from.children[e.oldIndex] || null)
-                        if (!moved) return
                         if (to !== t.status_id) await change_status(t, to)
                         else await reorder(t, columns.value.find(c => c.status.id === to).tasks, e.newIndex)
                     },
@@ -358,7 +394,7 @@ export default {
         watch(() => loaded.value, async () => { await nextTick(); setup_column_sortable() })
         watch(() => props.caseId, load)
         function on_key(e) {
-            if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+            if (!props.active || !(e.ctrlKey || e.metaKey) || e.altKey) return
             if (e.target.closest?.('input, textarea, select, [contenteditable="true"], .cm-editor')) return
             const key = e.key.toLowerCase()
             if (key === 'z' && !e.shiftKey && done.value.length) { e.preventDefault(); undo() }
@@ -396,7 +432,7 @@ export default {
                         :title="undone.length ? 'Redo ' + describe(undone[undone.length - 1]) + ' (Ctrl+Shift+Z)' : 'Nothing to redo'"><i class="fa-solid fa-arrow-right"></i></button>
             </div>
             <span v-if="busy" class="tb-saved"><i class="fa-solid fa-spinner fa-spin"></i> Saving…</span>
-            <span v-else-if="saved_at" class="tb-saved is-ok" :title="describe(done[done.length - 1])"><i class="fa-solid fa-circle-check"></i> Saved at [[ saved_label ]]</span>
+            <span v-else-if="saved_at" class="tb-saved is-ok"><i class="fa-solid fa-circle-check"></i> Saved at [[ saved_label ]]</span>
             <span v-else class="tb-saved">Every move is saved at once</span>
             </template>
             <button v-if="column_order.length" type="button" class="tb-reset-cols" @click="reset_columns"
@@ -412,7 +448,7 @@ export default {
                     <article v-for="t in col.tasks" :key="t.id" :data-task-id="t.id"
                              :class="['tb-card', { 'is-movable': can_edit && (t.allowed_status_ids.length || !t.completed), 'is-done': t.completed,
                                        'is-match': filtering && matches(t), 'is-dimmed': filtering && !matches(t) }]"
-                             tabindex="0" @click="open_task(t)" @keydown.enter="open_task(t)"
+                             tabindex="0" @click="open_task(t)" @keydown.enter.self="open_task(t)"
 >
                         <div class="tb-card-head">
                             <input v-if="editing_pos === t.id" :id="'tb-pos-' + t.id" v-model="pos_value" class="tb-pos-input" type="number" min="1" :max="open_count"
