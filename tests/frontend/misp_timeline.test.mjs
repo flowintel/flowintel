@@ -32,7 +32,7 @@ function historyHarness(canView = true) {
       destroy() { this.destroyed++; }
       setEvents(events) { this.events = events; }
     },
-    fromMispObjects, AbortController, history_log: {}, url_set() {}, url_get() {}, window: {}, display_toast() {}, console,
+    fromMispObjects, AbortController, history_log: {}, loading_overlay: {}, url_set() {}, url_get() {}, window: {}, display_toast() {}, console,
     document: { getElementById: id => { const set = tabs.get(id.replace('tab-', '')); return { classList: { contains: name => set.has(name), add: name => set.add(name), remove: name => set.delete(name) } }; } },
     fetch: async (url, options) => {
       requests.push({ url, options });

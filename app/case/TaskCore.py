@@ -3,12 +3,13 @@ from urllib.parse import urlparse
 from typing import List
 import uuid
 import datetime
+from collections import defaultdict
 
 from flask import current_app
 from flask import send_file
 from werkzeug.utils import secure_filename
 
-from sqlalchemy import and_
+from sqlalchemy import and_, case as sql_case, func
 
 from app.extensions import db
 from app.db_class.db import (
@@ -614,6 +615,40 @@ class TaskCore(CommonAbstract, FilteringAbstract):
         """Reopening a task must also authorize any parent case revival."""
         return self.can_reopen_case(CommonModel.get_case(task.case_id), current_user)
     
+    def allowed_status_ids(self, task, case, statuses, *, approver, can_reopen_case):
+        """Return the available workflow destinations using the case's permissions."""
+        if case.privileged_case:
+            cfg = current_app.config
+            if task.status_id in (cfg['TASK_REQUESTED'], cfg['TASK_REJECTED'], cfg['TASK_REQUEST_REVIEW']) and not approver:
+                return []
+            if task.status_id == cfg['TASK_REQUESTED']:
+                statuses = [s for s in statuses if s.id in (cfg['TASK_APPROVED'], cfg['TASK_REJECTED'])]
+            elif task.status_id == cfg['TASK_REQUEST_REVIEW']:
+                statuses = [s for s in statuses if s.id != cfg['TASK_REQUESTED']]
+            elif not approver:
+                statuses = [s for s in statuses if s.name in ("Created", "Ongoing") or s.id == cfg['TASK_REQUEST_REVIEW']]
+
+        if task.completed and not can_reopen_case:
+            statuses = [s for s in statuses if s.name == "Finished"]
+        if case.privileged_case and not approver:
+            statuses = [s for s in statuses if s.name != "Finished"]
+        return [s.id for s in statuses if s.id != task.status_id]
+
+    def can_set_status(self, task, status_id, current_user):
+        """Whether the user may move the task to this status (see allowed_status_ids)."""
+        try:
+            status_id = int(status_id)
+        except (TypeError, ValueError):
+            return False
+        case = CommonModel.get_case(task.case_id)
+        if not case:
+            return False
+        return status_id in self.allowed_status_ids(
+            task, case, CommonModel.get_all_status(),
+            approver=self.can_edit_requested_task(current_user),
+            can_reopen_case=self.can_reopen_case(case, current_user),
+        )
+
     def is_task_restricted(self, task):
         """Check if task is in a restricted status (Requested, Rejected or Request Review) in a privileged case"""
         case = CommonModel.get_case(task.case_id)
@@ -986,6 +1021,79 @@ class TaskCore(CommonAbstract, FilteringAbstract):
 
             tasks.append(final_task)
         return tasks
+
+
+    def get_task_board(self, case, user):
+        """Tasks of a case for the task board (one column per status), light: only what a card shows.
+        Each task carries the statuses the user may drop it on (allowed_status_ids), computed here
+        with the same rules as the status change routes, so the board only offers allowed moves."""
+        can_edit_case = not user.read_only() and (CommonModel.get_present_in_case(case.id, user) or user.is_admin())
+        tasks = Task.query.filter_by(case_id=case.id).order_by(Task.case_order_id.asc(), Task.id.asc()).all()
+        if not tasks:
+            return {"tasks": [], "can_edit": can_edit_case}
+
+        statuses = CommonModel.get_all_status() if can_edit_case else []
+        approver = can_edit_case and self.can_edit_requested_task(user)
+        can_reopen_case = can_edit_case and self.can_reopen_case(case, user)
+
+        assignees = defaultdict(list)
+        for task_id, assignee in (db.session.query(Task_User.task_id, User)
+                                  .join(User, User.id == Task_User.user_id)
+                                  .join(Task, Task.id == Task_User.task_id)
+                                  .filter(Task.case_id == case.id).order_by(Task_User.id)):
+            assignees[task_id].append(assignee.to_json())
+
+        tags = defaultdict(list)
+        for task_id, tag in (db.session.query(Task_Tags.task_id, Tags)
+                             .join(Tags, Tags.id == Task_Tags.tag_id)
+                             .join(Task, Task.id == Task_Tags.task_id)
+                             .filter(Task.case_id == case.id)):
+            tags[task_id].append(tag.to_json())
+
+        custom_tags = defaultdict(list)
+        for task_id, tag in (db.session.query(Task_Custom_Tags.task_id, Custom_Tags)
+                             .join(Custom_Tags, Custom_Tags.id == Task_Custom_Tags.custom_tag_id)
+                             .join(Task, Task.id == Task_Custom_Tags.task_id)
+                             .filter(Task.case_id == case.id)):
+            custom_tags[task_id].append(tag.to_json())
+
+        file_counts = dict(db.session.query(File.task_id, func.count(File.id))
+                           .join(Task, Task.id == File.task_id)
+                           .filter(Task.case_id == case.id).group_by(File.task_id).all())
+        subtask_counts = {
+            task_id: (total, total - done)
+            for task_id, total, done in (
+                db.session.query(Subtask.task_id, func.count(Subtask.id),
+                                 func.count(sql_case((Subtask.completed.is_(True), 1))))
+                .join(Task, Task.id == Subtask.task_id)
+                .filter(Task.case_id == case.id).group_by(Subtask.task_id)
+            )
+        }
+
+        out = []
+        for task in tasks:
+            users = assignees.get(task.id, [])
+            nb_subtasks, nb_open_subtasks = subtask_counts.get(task.id, (0, 0))
+            out.append({
+                "id": task.id,
+                "title": task.title,
+                "status_id": task.status_id,
+                "completed": task.completed,
+                "case_order_id": task.case_order_id,
+                "deadline": task.deadline.strftime('%Y-%m-%d %H:%M') if task.deadline else None,
+                "nb_notes": task.nb_notes or 0,
+                "nb_files": file_counts.get(task.id, 0),
+                "nb_subtasks": nb_subtasks,
+                "nb_open_subtasks": nb_open_subtasks,
+                "users": users,
+                "is_current_user_assigned": any(assignee["id"] == user.id for assignee in users),
+                "tags": tags.get(task.id, []),
+                "custom_tags": custom_tags.get(task.id, []),
+                "allowed_status_ids": self.allowed_status_ids(
+                    task, case, statuses, approver=approver, can_reopen_case=can_reopen_case,
+                ) if can_edit_case else [],
+            })
+        return {"tasks": out, "can_edit": can_edit_case}
 
 
     def build_task_query(self, case_id, completed, tags=None, taxonomies=None, galaxies=None, clusters=None, custom_tags=None):

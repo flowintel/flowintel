@@ -360,6 +360,9 @@ class ChangeStatus(Resource):
                     if task.completed and status_obj and status_obj.name != "Finished" and not TaskModel.can_reopen_task(task, current_user):
                         flowintel_log("audit", 403, "Change task status denied: Privileged case revival requires Admin or Case Admin", User=current_user.email, CaseId=task.case_id, TaskId=tid)
                         return {"message": "Only Admin or Case Admin can revive a privileged case by reopening a task"}, 403
+                    if status_obj and status_obj.id != task.status_id and not TaskModel.can_set_status(task, status_obj.id, current_user):
+                        flowintel_log("audit", 403, f"Change task status denied: '{status_obj.name}' not allowed from the current status", User=current_user.email, CaseId=task.case_id, TaskId=tid)
+                        return {"message": f"You cannot move this task to '{status_obj.name}'"}, 403
                     if TaskModel.change_task_status(request.json["status_id"], task, current_user):
                         db.session.commit()
                         status_name = status_obj.name if status_obj else str(request.json["status_id"])

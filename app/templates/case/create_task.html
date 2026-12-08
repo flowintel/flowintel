@@ -33,6 +33,10 @@
 </div>
 {% endif %}
 
+{% if target_status %}
+<div class="alert alert-info py-2 small"><i class="fa-solid fa-table-columns me-1"></i>
+    Added from the task board: the task will be put in <strong>{{ target_status.name }}</strong> if you are allowed to.</div>
+{% endif %}
 <form action="" method="post" class="case-core-style" id="task_form">
     {{ form.hidden_tag() }}
             
