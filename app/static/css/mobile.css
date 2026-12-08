@@ -186,3 +186,42 @@
     .ctx-table tr.ctx-row > td:is([data-label="Enabled"], [data-label="Active"])::before { content: none !important; }
     .ctx-table tr.ctx-row > td:is([data-label="Name"], [data-label="Tag"]) { flex-basis: calc(100% - 100px); }
 }
+
+/* ---------- Phone, second pass: admin tables as cards, actions under the content ---------- */
+@media (max-width: 576px) {
+    /* header filter bar: buttons start on the left on their own line, never pushed right */
+    .ctx-filter-bar > .ctx-push:not(.ctx-push ~ .ctx-push) { margin-left: 0; }
+    .ctx-search { flex-basis: 100%; max-width: none; }
+
+    /* Users / Organisations / Roles: each row becomes a card, actions under the name */
+    :is(.usr-table, .og-table, .rl-table), :is(.usr-table, .og-table, .rl-table) > tbody { display: block; width: 100%; min-width: 0 !important; }
+    :is(.usr-table, .og-table, .rl-table) > thead { display: none !important; }
+    :is(.usr-table, .og-table, .rl-table) > tbody > tr:not([class*="detail-row"]):not(:has(> td[colspan])) {
+        display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem;
+        padding: .7rem .85rem; border-bottom: 1px solid var(--bs-border-color);
+    }
+    :is(.usr-table, .og-table, .rl-table) > tbody > tr:not([class*="detail-row"]) > td {
+        border: 0; padding: 0; background: transparent;
+    }
+    :is(.usr-table, .og-table, .rl-table) > tbody > tr:not([class*="detail-row"]) > td:first-child { flex: 1 1 100%; min-width: 0; }
+    :is(.usr-table, .og-table, .rl-table) > tbody > tr > td:is(.usr-actions, .og-actions, .rl-actions) {
+        flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: .4rem; justify-content: flex-start; text-align: left;
+        padding-top: .25rem;
+    }
+    :is(.usr-table, .og-table, .rl-table) > tbody > tr[class*="detail-row"] > td { display: block; padding: .5rem; }
+
+    /* My profile: label above the value, full width */
+    .fi-account { width: 100% !important; padding: 0; }
+    .fi-kv, .fi-kv tbody, .fi-kv tr { display: block !important; width: 100% !important; min-width: 0 !important; }
+    .fi-kv tr { display: flex !important; flex-wrap: wrap; border-bottom: 1px solid var(--bs-border-color-translucent); padding: .5rem 0; }
+    .fi-kv td { border: 0; padding: 0 .25rem; overflow-wrap: anywhere; white-space: normal; min-width: 0; max-width: 100%; }
+    .fi-kv td:first-child { flex: 1 1 100%; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; }
+    .fi-kv td:empty { display: none; }
+    .fi-kv .api-key { word-break: break-all; white-space: normal; min-width: 0; }
+
+    /* Notifications: status + title on top, actions below */
+    .alert-item { flex-wrap: wrap; gap: .4rem .75rem; align-items: flex-start; }
+    .alert-item > div { min-width: 0 !important; }
+    .alert-item > .flex-grow-1 { flex: 1 1 100%; order: 1; }
+    .alert-item > .text-end { order: 2; text-align: left !important; display: flex; gap: .5rem; align-items: center; }
+}
