@@ -122,6 +122,10 @@ export class Flowtime {
   zoom(factor: number): void;
   pan(fraction: number): void;
   getEvents(): NormalizedEvent[];
+  /** Serialize the current built-in view and all events matching its filters. */
+  toSvg(): string;
+  /** Download the current built-in view as a standalone SVG image. */
+  downloadSvg(filename?: string): void;
   destroy(): void;
 }
 export default Flowtime;
