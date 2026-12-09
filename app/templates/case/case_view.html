@@ -2745,7 +2745,7 @@
                     reorderable_page.value === current_page.value && !saving_order.value)
 
                 function page_button(target) {
-                    if (task_pager.value?.contains(target)) return target.closest('button[data-page]:enabled')
+                    if (task_pager.value?.contains(target)) return target.closest('button[data-page]')
                 }
 
                 const visible_tasks = computed(() => {
@@ -2809,7 +2809,7 @@
                         if (button && event.type === 'dragover') event.preventDefault()
                         if (button === hover_button) return
                         clear_hover()
-                        if (!button) return
+                        if (!button || button.disabled) return
                         hover_button = button
                         hover_page = Number(button.dataset.page)
                         const page = hover_page
@@ -2851,24 +2851,25 @@
                                 : point && document.elementFromPoint(point.clientX, point.clientY)
                             const button = page_button(target)
                             // A held arrow still refers to the page it just opened.
-                            let page = current_page.value
-                            if (button) page = button === hover_button ? hover_page : Number(button.dataset.page)
-                            finish_drag()
+                            let drop_page = null
+                            if (button && button === hover_button) drop_page = hover_page
+                            else if (button && !button.disabled) drop_page = Number(button.dataset.page)
 
-                            // Sortable moves the row outside Vue. Restore its place on its
-                            // source page before Vue removes the preview or renders a save.
-                            if (drag.source_page === loaded_task_page.value && event.newIndex !== event.oldIndex) {
-                                const next = cases_info.value.tasks[event.oldIndex + 1]
+                            // Restore Vue's rendered order before replacing the preview.
+                            const index = visible_tasks.value.findIndex(task => task.id === drag.task.id)
+                            if (event.newIndex !== index) {
+                                const next = visible_tasks.value[index + 1]
                                 const anchor = next ? list.querySelector(`[data-task-id="${next.id}"]`) : list.lastElementChild.nextSibling
                                 list.insertBefore(event.item, anchor)
                             }
+                            finish_drag()
                             if (!can_drag_reorder.value || !release || ['dragend', 'touchcancel', 'pointercancel'].includes(release.type)) return
 
-                            if (button && page !== drag.source_page) {
-                                await move_task(drag.task.id, page, (page - 1) * per_page)
+                            if (drop_page !== null && drop_page !== drag.source_page) {
+                                await move_task(drag.task.id, drop_page, (drop_page - 1) * per_page)
                             } else if (list.contains(target) &&
-                                (page !== drag.source_page || event.newIndex !== event.oldIndex)) {
-                                await move_task(drag.task.id, page, task_offset.value + event.newIndex)
+                                (current_page.value !== drag.source_page || event.newIndex !== event.oldIndex)) {
+                                await move_task(drag.task.id, current_page.value, task_offset.value + event.newIndex)
                             }
                         }
                     })

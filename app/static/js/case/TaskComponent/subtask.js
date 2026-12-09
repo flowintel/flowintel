@@ -203,7 +203,19 @@ export default {
 		}
 		Vue.onMounted(setup_sortable)
 		Vue.watch(can_drag, (v) => sortable?.option('disabled', !v))
-		Vue.onBeforeUnmount(() => sortable?.destroy())
+		function destroy_sortable() {
+			const active = Sortable.active
+			// Changing task pages unmounts these lists during the parent drag.
+			// Sortable.destroy() would reset the shared drag state.
+			if (active && active !== sortable) {
+				requestAnimationFrame(destroy_sortable)
+				return
+			}
+			sortable.destroy()
+		}
+		Vue.onBeforeUnmount(() => {
+			if (sortable) destroy_sortable()
+		})
 
 		const subtasks_fold_ref = use_fold('task.subtasks')
 		return {
