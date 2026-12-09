@@ -1482,34 +1482,3 @@ def move_subtask(cid, tid, sid):
     order = TaskModel.move_subtask_to(task, subtask, index, current_user)
     flowintel_log("audit", 200, "Subtask moved", User=current_user.email, CaseId=cid, TaskId=tid, TaskTitle=task.title, SubtaskId=sid, Index=index)
     return {"message": "Order changed", "order": order, 'toast_class': "success-subtle"}, 200
-
-
-@task_blueprint.route("/<cid>/task/<tid>/change_order_subtask/<sid>", methods=['POST'])
-@login_required
-@editor_required
-@task_case_bound_required
-def change_order_subtask(cid, tid, sid):
-    """Change the order of tasks"""
-    if CommonModel.get_case(cid):
-        if CommonModel.get_present_in_case(cid, current_user) or current_user.is_admin():
-            task = CommonModel.get_task(tid)
-            if task:
-                if TaskModel.is_task_restricted(task) and not TaskModel.can_edit_requested_task(current_user):
-                    flowintel_log("audit", 403, "Change subtask order denied: Task in Requested or Rejected status", User=current_user.email, CaseId=cid, TaskId=tid, SubtaskId=sid)
-                    return {"message": "Task in Requested or Rejected status can only be modified by Admin, Case Admin or Queue Admin", "toast_class": "warning-subtle"}, 403
-                subtask = TaskModel.get_subtask(sid)
-                if subtask:
-                    if subtask.task_id != task.id:
-                        return {"message": "Subtask Not found", 'toast_class': "danger-subtle"}, 404
-                    up_down = None
-                    if "up_down" in request.args:
-                        up_down = request.args.get("up_down")
-                        TaskModel.change_order_subtask(task, subtask, up_down, current_user)
-                        flowintel_log("audit", 200, "Subtask order changed", User=current_user.email, CaseId=cid, TaskId=tid, TaskTitle=task.title, SubtaskId=sid, Direction=up_down)
-                        return {"message": "Order changed", 'toast_class': "success-subtle"}, 200
-                    return {"message": "Need to pass up_down", 'toast_class': "danger-subtle"}, 400
-                return {"message": "Subtask Not found", 'toast_class': "danger-subtle"}, 404
-            return {"message": "Task Not found", 'toast_class': "danger-subtle"}, 404
-        flowintel_log("audit", 403, "Change subtask order: Action not allowed", User=current_user.email, CaseId=cid, TaskId=tid, SubtaskId=sid)
-        return {"message":"Action not Allowed", "toast_class": "warning-subtle"}, 403
-    return {"message": "Case Not found", 'toast_class': "danger-subtle"}, 404

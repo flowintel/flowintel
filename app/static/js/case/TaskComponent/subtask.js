@@ -131,8 +131,7 @@ export default {
 			await display_toast(res)
 		}
 
-		// Filter: all / open / done. The order is the real one (task_order_id); it is changed in "All" only,
-		// because a move swaps with the neighbour in the full list, done subtasks included.
+		// Reordering is available in "All" because drop positions refer to the full list.
 		const sub_filter = Vue.ref('all')
 		const nb_done = Vue.computed(() => props.task.subtasks.filter(s => s.completed).length)
 		const nb_open = Vue.computed(() => props.task.subtasks.length - nb_done.value)

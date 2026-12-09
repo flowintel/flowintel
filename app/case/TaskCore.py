@@ -1477,26 +1477,5 @@ class TaskCore(CommonAbstract, FilteringAbstract):
             CommonModel.update_last_modif(task.case_id)
         return [{"id": s.id, "task_order_id": s.task_order_id} for s in ordered]
 
-    def change_order_subtask(self, task, subtask, up_down, current_user=None):
-        """Change the order of tasks"""
-        for subtask_in_task in task.subtasks:
-            # A task move up, case_order_id decrease by one
-            if up_down == "true":
-                if subtask_in_task.task_order_id == subtask.task_order_id - 1:
-                    subtask_in_task.task_order_id += 1
-                    subtask.task_order_id -= 1
-                    break
-            else:
-                if subtask_in_task.task_order_id == subtask.task_order_id + 1:
-                    subtask_in_task.task_order_id -= 1
-                    subtask.task_order_id += 1
-                    break
-        db.session.commit()
-        if current_user:
-            self.update_task_time_modification(task, current_user, f"Subtask '{subtask.description}' reordered for '{task.title}'")
-        else:
-            CommonModel.update_last_modif(task.case_id)
 
-
-    
 TaskModel = TaskCore()
