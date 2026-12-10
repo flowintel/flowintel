@@ -11,9 +11,9 @@ from app.db_class.db import ChatConversation, ChatMessage
 
 from ..utils.logger import flowintel_log
 
-from .chatbot_core import GenerationStopped, GenerationTimedOut, cancel_current_generation, get_chatbot_response
-
-import conf.config_module as ConfigModule
+from .chatbot_core import (
+    GenerationStopped, GenerationTimedOut, cancel_current_generation, get_chatbot_response, ollama_connection,
+)
 
 
 chatbot_blueprint = Blueprint(
@@ -43,11 +43,7 @@ def index():
 @login_required
 def list_models():
     """Return available Ollama models from the configured Ollama instance."""
-    base_url = getattr(ConfigModule, 'OLLAMA_URL', 'http://localhost:11434').rstrip('/')
-    headers = {}
-    api_key = getattr(ConfigModule, 'OLLAMA_KEY', None)
-    if api_key:
-        headers['Authorization'] = f'Bearer {api_key}'
+    base_url, headers = ollama_connection()
     try:
         resp = http_requests.get(f'{base_url}/api/tags', headers=headers, timeout=5)
         resp.raise_for_status()

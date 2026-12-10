@@ -10,7 +10,6 @@ aiohttp==3.14.5
     # via
     #   aiohttp-socks
     #   geoip2
-    #   litellm
     #   matrix-nio
     #   socialscan
     #   vt-py
@@ -30,16 +29,13 @@ ansimarkup==2.2.0
     # via greynoise
 anyio==4.15.1
     # via
-    #   dspy
     #   httpx
     #   mcp
-    #   openai
     #   sse-starlette
     #   starlette
 async-timeout==5.0.1 ; python_full_version < '3.11.3'
     # via
     #   aiohttp
-    #   litellm
     #   python-socks
     #   redis
 atomicwrites==1.4.1
@@ -63,12 +59,6 @@ blinker==1.9.0
     # via flask
 blockchain==1.4.4
     # via misp-modules
-boto3==1.43.119
-    # via litellm
-botocore==1.43.119
-    # via
-    #   boto3
-    #   s3transfer
 brotli==1.2.1
     # via
     #   misp-modules
@@ -81,7 +71,6 @@ cachelib==0.17.0 ; python_full_version >= '3.11'
     # via flask-session
 cachetools==7.2.6
     # via
-    #   dspy
     #   greynoise
     #   matrix-nio
 cattrs==26.2.1
@@ -92,7 +81,6 @@ certifi==2026.10.23
     # via
     #   httpcore
     #   httpx
-    #   litellm
     #   misp-modules
     #   requests
 cffi==2.1.1
@@ -109,7 +97,6 @@ click==8.1.8
     #   click-repl
     #   flask
     #   greynoise
-    #   litellm
     #   misp-modules
     #   typer
     #   uvicorn
@@ -117,8 +104,6 @@ click-default-group==1.2.4
     # via greynoise
 click-repl==0.4.1
     # via greynoise
-cloudpickle==3.1.2
-    # via dspy
 colorama==0.4.6
     # via
     #   ansimarkup
@@ -153,10 +138,6 @@ deprecated==3.0.0 ; python_full_version >= '3.12'
     # via pymisp
 dict2xml==1.7.8
     # via greynoise
-diskcache==5.6.3
-    # via dspy
-distro==1.9.0
-    # via openai
 dnsdb2==1.2.0
     # via misp-modules
 dnspython==2.8.0 ; python_full_version < '3.11'
@@ -171,8 +152,6 @@ dnspython==2.9.0 ; python_full_version >= '3.11'
     #   pypdns
 domaintools-api==2.10.0
     # via misp-modules
-dspy==3.4.1
-    # via flowintel
 email-validator==2.3.0
     # via flowintel
 enum-compat==0.0.3
@@ -183,13 +162,8 @@ exceptiongroup==1.3.1 ; python_full_version < '3.11'
     #   cattrs
 fastmcp==1.0
     # via flowintel-mcp
-fastuuid==0.14.0
-    # via litellm
 filelock==3.32.7
-    # via
-    #   huggingface-hub
-    #   litellm
-    #   tldextract
+    # via tldextract
 flask==3.1.3
     # via
     #   flask-login
@@ -223,8 +197,6 @@ frozenlist==1.8.0
     # via
     #   aiohttp
     #   aiosignal
-fsspec==2026.9.0
-    # via huggingface-hub
 future==1.0.0
     # via
     #   blockchain
@@ -232,8 +204,6 @@ future==1.0.0
     #   passivetotal
 geoip2==5.3.0
     # via misp-modules
-gepa==0.1.4
-    # via dspy
 greenlet==3.5.6 ; (python_full_version < '3.11' and platform_machine == 'AMD64') or (python_full_version < '3.11' and platform_machine == 'WIN32') or (python_full_version < '3.11' and platform_machine == 'aarch64') or (python_full_version < '3.11' and platform_machine == 'amd64') or (python_full_version < '3.11' and platform_machine == 'ppc64le') or (python_full_version < '3.11' and platform_machine == 'win32') or (python_full_version < '3.11' and platform_machine == 'x86_64')
     # via sqlalchemy
 greynoise==3.0.3
@@ -247,11 +217,8 @@ h11==0.16.0
     #   uvicorn
 h2==4.4.1
     # via
-    #   httpx
     #   matrix-nio
     #   vulners
-hf-xet==1.7.0 ; platform_machine == 'AMD64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
-    # via huggingface-hub
 hpack==4.2.0
     # via h2
 httpcore==1.0.9
@@ -262,19 +229,13 @@ httpx==0.28.1
     # via
     #   domaintools-api
     #   fastmcp
+    #   flowintel
     #   flowintel-mcp
-    #   huggingface-hub
-    #   litellm
     #   mcp
-    #   openai
     #   pyonyphe
     #   vulners
 httpx-sse==0.4.3
     # via mcp
-huggingface-hub==1.16.1
-    # via
-    #   litellm
-    #   tokenizers
 hyperframe==6.1.0
     # via h2
 idna==3.20
@@ -288,8 +249,6 @@ idna==3.20
     #   yarl
 ijson==3.6.0
     # via vulners
-importlib-metadata==8.9.0
-    # via litellm
 importlib-resources==7.1.0
     # via flask-restx
 isal==1.8.0
@@ -306,22 +265,11 @@ jinja2==3.1.6
     # via
     #   flask
     #   greynoise
-    #   litellm
     #   misp-modules
-jiter==0.18.0
-    # via openai
-jmespath==1.1.0
-    # via
-    #   boto3
-    #   botocore
-json-repair==0.64.2
-    # via dspy
 jsonschema==4.26.0
     # via
-    #   dspy
     #   flask-restx
     #   flowintel
-    #   litellm
     #   matrix-nio
     #   mcp
     #   pymispgalaxies
@@ -329,8 +277,6 @@ jsonschema-specifications==2025.9.1
     # via jsonschema
 kiwisolver==1.5.1
     # via matplotlib
-litellm==1.106.4
-    # via dspy
 lxml==6.1.3
     # via
     #   python3-saml
@@ -394,20 +340,12 @@ numpy==2.5.4 ; python_full_version >= '3.12'
     #   matplotlib
 oauth2==1.9.0.post1
     # via misp-modules
-openai==2.54.0
-    # via
-    #   dspy
-    #   litellm
 orjson==3.13.0
     # via
-    #   dspy
     #   misp-modules
     #   vulners
 packaging==26.3
-    # via
-    #   huggingface-hub
-    #   litellm
-    #   matplotlib
+    # via matplotlib
 pandoc-mermaid-filter @ git+https://github.com/DavidCruciani/pandoc-mermaid-filter@435e1c8e5a7834648b18470bcb795e8eac802465
     # via flowintel
 pandocfilters==1.5.1
@@ -417,9 +355,13 @@ passivetotal==2.5.9
 peewee==3.19.0
     # via matrix-nio
 pillow==12.3.0 ; python_full_version < '3.11'
-    # via matplotlib
+    # via
+    #   flowintel
+    #   matplotlib
 pillow==13.0.0 ; python_full_version >= '3.11'
-    # via matplotlib
+    # via
+    #   flowintel
+    #   matplotlib
 platformdirs==4.12.4 ; python_full_version < '3.11'
     # via requests-cache
 platformdirs==4.13.5 ; python_full_version >= '3.11'
@@ -452,11 +394,8 @@ pycryptodomex==3.24.1
     # via pyzipper
 pydantic==2.14.1
     # via
-    #   dspy
     #   fastmcp
-    #   litellm
     #   mcp
-    #   openai
     #   pydantic-settings
     #   pyonyphe
     #   vulners
@@ -465,12 +404,10 @@ pydantic-core==2.50.1
 pydantic-settings==2.15.0 ; python_full_version < '3.11'
     # via
     #   fastmcp
-    #   litellm
     #   mcp
 pydantic-settings==2.16.1 ; python_full_version >= '3.11'
     # via
     #   fastmcp
-    #   litellm
     #   mcp
 pyeti-python3==1.1
     # via misp-modules
@@ -515,7 +452,6 @@ pytaxonomies==2.1.2
     # via flowintel
 python-dateutil==2.9.0.post0
     # via
-    #   botocore
     #   flowintel
     #   maclookup
     #   matplotlib
@@ -526,7 +462,6 @@ python-dotenv==1.2.4
     # via
     #   fastmcp
     #   flowintel
-    #   litellm
     #   pydantic-settings
     #   pyonyphe
 python-gnupg==0.5.7
@@ -540,11 +475,7 @@ python3-saml==1.16.0
 pywin32==312 ; sys_platform == 'win32'
     # via mcp
 pyyaml==6.0.3
-    # via
-    #   domaintools-api
-    #   dspy
-    #   huggingface-hub
-    #   litellm
+    # via domaintools-api
 pyzipper==0.4.0
     # via jbxapi
 redis==8.1.0
@@ -554,17 +485,12 @@ referencing==0.37.0
     #   flask-restx
     #   jsonschema
     #   jsonschema-specifications
-regex==2026.9.29
-    # via
-    #   dspy
-    #   tiktoken
 requests==2.34.2
     # via
     #   backscatter
     #   censys
     #   crowdstrike-falconpy
     #   dnsdb2
-    #   dspy
     #   flowintel
     #   geoip2
     #   greynoise
@@ -582,7 +508,6 @@ requests==2.34.2
     #   requests-cache
     #   requests-file
     #   rstapi
-    #   tiktoken
     #   tldextract
     #   urlarchiver
     #   vt-graph-api
@@ -606,8 +531,6 @@ rpds-py==2026.9.1 ; python_full_version >= '3.11'
     #   referencing
 rstapi==1.2.0
     # via misp-modules
-s3transfer==0.19.3
-    # via boto3
 schedule==1.2.2
     # via flowintel
 setuptools==84.2.1
@@ -622,8 +545,6 @@ six==1.17.0
     #   vt-graph-api
 slack-sdk==3.45.0
     # via misp-modules
-sniffio==1.3.1
-    # via openai
 socialscan==1.4.2
     # via misp-modules
 soupsieve==2.10 ; python_full_version < '3.11.5'
@@ -658,14 +579,8 @@ stream-unzip==0.0.101
     # via vulners
 tabulate==0.10.0
     # via backscatter
-tenacity==9.2.1
-    # via dspy
-tiktoken==0.14.0
-    # via litellm
 tldextract==5.4.0
     # via passivetotal
-tokenizers==0.23.3
-    # via litellm
 tomli==2.5.0 ; python_full_version < '3.11'
     # via
     #   alembic
@@ -674,16 +589,12 @@ tornado==6.5.10
     # via misp-modules
 tqdm==4.70.1
     # via
-    #   dspy
-    #   huggingface-hub
-    #   openai
     #   pyeti-python3
     #   socialscan
 typer==0.23.1
     # via
     #   domaintools-api
     #   fastmcp
-    #   huggingface-hub
 typing-extensions==4.16.0
     # via
     #   aiohttp
@@ -695,11 +606,8 @@ typing-extensions==4.16.0
     #   click-repl
     #   cryptography
     #   exceptiongroup
-    #   huggingface-hub
-    #   litellm
     #   mcp
     #   multidict
-    #   openai
     #   pydantic
     #   pydantic-core
     #   pydantic-settings
@@ -726,7 +634,6 @@ urlarchiver==0.2
     # via misp-modules
 urllib3==2.8.0
     # via
-    #   botocore
     #   crowdstrike-falconpy
     #   misp-modules
     #   requests
@@ -771,7 +678,5 @@ yara-python==4.5.0
     # via misp-modules
 yarl==1.25.1
     # via aiohttp
-zipp==4.1.2
-    # via importlib-metadata
 zstandard==0.25.0
     # via vulners

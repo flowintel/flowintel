@@ -243,8 +243,7 @@ def create_app():
     app.register_blueprint(search_blueprint, url_prefix="/search")
 
     if app.config.get("ENABLE_CHATBOT", False):
-        # Import lazily so the heavy chatbot dependencies (dspy, litellm, mcp)
-        # are not loaded when the feature is disabled.
+        # Import the optional chatbot and its MCP client only when enabled.
         from .chatbot.chatbot import chatbot_blueprint
         app.register_blueprint(chatbot_blueprint, url_prefix="/chatbot")
 

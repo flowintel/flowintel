@@ -8,12 +8,13 @@ from pathlib import Path
 import sys
 import threading
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 from flask import session
 from flask.sessions import SecureCookieSessionInterface
 from flask_login import current_user
+from mcp.types import CallToolResult, TextContent
 
 from app import db
 from app.chatbot import chatbot_core as Chatbot
@@ -82,8 +83,10 @@ def transport(app, monkeypatch):
             if state["hang"] == "tool":
                 await asyncio.Event().wait()
             if name == "get_api_documentation":
-                return "API documentation"
-            return json.dumps({"api_key": key})
+                text = "API documentation"
+            else:
+                text = json.dumps(state.get("case_result", {"api_key": key}))
+            return CallToolResult(content=[TextContent(type="text", text=text)])
 
     monkeypatch.setattr(Chatbot, "stdio_client", stdio)
     monkeypatch.setattr(Chatbot, "ClientSession", Session)
@@ -98,6 +101,23 @@ def invoke(app, identities, who, docs=False):
         if docs:
             return asyncio.run(Chatbot.get_docs_wrapper())
         return asyncio.run(Chatbot.call_api_wrapper("GET", f"/case/{identities['case']}"))
+
+
+@pytest.fixture
+def ollama_http(monkeypatch):
+    client_class = httpx.AsyncClient
+
+    def configure(handler):
+        def client(**kwargs):
+            return client_class(transport=httpx.MockTransport(handler), **kwargs)
+
+        monkeypatch.setattr(Chatbot.httpx, "AsyncClient", client)
+
+    return configure
+
+
+def ollama_tool_call(name, **arguments):
+    return {"function": {"name": name, "arguments": arguments}}
 
 
 @pytest.mark.parametrize("editor_docs,admin_docs", [(False, False), (True, False), (False, True), (True, True)])
@@ -316,7 +336,7 @@ def test_explicit_writes_keep_actor_and_admin_endpoints_remain_blocked(app, iden
     }
 
 
-def test_ask_route_keeps_browser_identity_after_session_removal(app, identities, transport, monkeypatch):
+def test_ask_route_keeps_browser_identity_after_session_removal(app, identities, transport, monkeypatch, ollama_http):
     from app.chatbot.chatbot import chatbot_blueprint
     from app.db_class.db import ChatConversation, ChatMessage
 
@@ -326,17 +346,29 @@ def test_ask_route_keeps_browser_identity_after_session_removal(app, identities,
     monkeypatch.setitem(app.config, "SESSION_REDIS", None)
     monkeypatch.setitem(app.config, "ENABLE_CHATBOT", True)
 
-    async def agent(question):
-        await Chatbot.get_docs_wrapper()
-        return SimpleNamespace(answer=await Chatbot.call_api_wrapper("GET", f"/case/{identities['case']}"))
+    def generate(request):
+        payload = json.loads(request.content)
+        assert payload["stream"] is False
+        assert {tool["function"]["name"] for tool in payload["tools"]} == {
+            "get_api_documentation", "call_flowintel_api",
+        }
+        last = payload["messages"][-1]
+        if last["role"] == "tool":
+            assert last["tool_name"] == "call_flowintel_api"
+            reply = {"content": last["content"]}
+        else:
+            reply = {"tool_calls": [ollama_tool_call("call_flowintel_api", method="GET", path=f"/case/{identities['case']}")]}
+        return httpx.Response(200, json={"message": reply})
 
-    monkeypatch.setattr(Chatbot.chatbot_module, "acall", agent)
+    ollama_http(generate)
     with app.test_client() as client:
         with client.session_transaction() as browser_session:
             browser_session["_user_id"] = identities["tokens"]["editor"]
             browser_session["_fresh"] = True
-        response = client.post("/chatbot/ask", headers={"X-API-KEY": "admin_api_key"},
-                               json={"message": "Read this case", "user_id": 1, "api_key": "admin_api_key"})
+        response = client.post("/chatbot/ask", headers={"X-API-KEY": "admin_api_key"}, json={
+            "message": f"Summarize case {identities['case']} and list its open tasks",
+            "user_id": 1, "api_key": "admin_api_key",
+        })
         assert response.status_code == 200
         assert json.loads(response.json["response"])["api_key"] == "editor_api_key"
         conversation_id = response.json["conversation_id"]
@@ -347,21 +379,65 @@ def test_ask_route_keeps_browser_identity_after_session_removal(app, identities,
         assert ChatConversation.query.count() == 1 and ChatMessage.query.count() == 2
 
 
-@pytest.mark.parametrize("has_aclose", [False, True])
-def test_generation_preserves_provider_error_across_dspy_versions(app, monkeypatch, has_aclose):
-    lm = SimpleNamespace(model="ollama_chat/test")
-    if has_aclose:
-        lm.aclose = AsyncMock()
-    monkeypatch.setattr(Chatbot, "_create_lm", lambda model: lm)
-    error = ConnectionError("Ollama unavailable")
-    monkeypatch.setattr(Chatbot.chatbot_module, "acall", AsyncMock(side_effect=error))
+@pytest.mark.parametrize(("status", "detail", "error"), [
+    (404, "model not found", "Ollama returned HTTP 404: model not found"),
+    (400, "model does not support tools", "does not support tool calling"),
+])
+def test_generation_reports_ollama_errors(app, ollama_http, status, detail, error):
+    ollama_http(lambda request: httpx.Response(status, json={"error": detail}))
 
-    with app.app_context(), pytest.raises(ConnectionError) as caught:
-        Chatbot.get_chatbot_response("Summarize case 96")
+    with app.app_context(), pytest.raises(RuntimeError, match=error):
+        Chatbot.get_chatbot_response("Find my active cases", model="test-model")
 
-    assert caught.value is error
-    if has_aclose:
-        lm.aclose.assert_awaited_once_with()
+
+def test_case_summary_uses_one_ollama_request_after_mcp_lookup(app, identities, transport, monkeypatch, ollama_http):
+    case = {"id": identities["case"], "title": "Unexpected sign-in", "description": "Revoked the sessions"}
+    transport["case_result"] = case
+    monkeypatch.setattr(Chatbot.ConfigModule, "OLLAMA_URL", "http://ollama.test/proxy/")
+    monkeypatch.setattr(Chatbot.ConfigModule, "OLLAMA_KEY", "test-bearer-token")
+    history = [
+        {"role": "user", "content": "Use bullet points"},
+        {"role": "assistant", "content": "Understood"},
+    ]
+    requests = []
+
+    def generate(request):
+        assert str(request.url) == "http://ollama.test/proxy/api/chat"
+        assert request.headers["authorization"] == "Bearer test-bearer-token"
+        assert transport["calls"] == [
+            ("editor_api_key", "call_flowintel_api", {"method": "GET", "path": f"/case/{case['id']}"}),
+        ]
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert payload["model"] == "library/example:8b"
+        assert "tools" not in payload
+        assert payload["messages"][1:-1] == history
+        prompt = payload["messages"][-1]["content"]
+        assert "Revoked the sessions" in prompt
+        return httpx.Response(200, json={"message": {"content": "The analyst revoked the sessions."}})
+
+    ollama_http(generate)
+    question = (
+        f"Summarize case {case['id']} in three short bullets: trigger, containment, and next step. "
+        "Use only facts from the case record."
+    )
+    with app.test_request_context("/chatbot/ask"):
+        session["_user_id"] = identities["tokens"]["editor"]
+        answer, model = Chatbot.get_chatbot_response(question, history=history, model="library/example:8b")
+    assert answer == "The analyst revoked the sessions."
+    assert model == "library/example:8b"
+    assert len(requests) == 1
+
+
+def test_case_summary_reports_failed_lookup_without_asking_model(app, identities, transport, ollama_http):
+    transport["case_result"] = {"error": "403 Forbidden"}
+    ollama_http(lambda request: pytest.fail("Ollama received an unavailable case"))
+
+    with app.test_request_context("/chatbot/ask"):
+        session["_user_id"] = identities["tokens"]["editor"]
+        answer, _ = Chatbot.get_chatbot_response(f"Summarize case {identities['case']}")
+    assert "couldn't retrieve case" in answer
+    assert len(transport["calls"]) == 1
 
 
 def test_ask_times_out_and_cancels_the_generation(app, identities, monkeypatch):
@@ -374,13 +450,13 @@ def test_ask_times_out_and_cancels_the_generation(app, identities, monkeypatch):
     monkeypatch.setattr(Chatbot, "GENERATION_TIMEOUT_SECONDS", 0.05)
     cleaned_up = threading.Event()
 
-    async def agent(question):
+    async def generate(client, model, messages, *, tools=None):
         try:
             await asyncio.Event().wait()
         finally:
             cleaned_up.set()
 
-    monkeypatch.setattr(Chatbot.chatbot_module, "acall", agent)
+    monkeypatch.setattr(Chatbot, "_ollama_chat", generate)
     with app.test_client() as client:
         with client.session_transaction() as browser_session:
             browser_session["_user_id"] = identities["tokens"]["editor"]
@@ -397,6 +473,7 @@ def test_stop_cancels_only_the_named_generation(app, identities, monkeypatch):
 
     if "chatbot" not in app.blueprints:
         app.register_blueprint(chatbot_blueprint, url_prefix="/chatbot")
+    monkeypatch.setattr(app, "session_interface", SecureCookieSessionInterface())
     monkeypatch.setitem(app.config, "ENABLE_CHATBOT", True)
     started = threading.Event()
     cleaned_up = threading.Event()
@@ -408,16 +485,16 @@ def test_stop_cancels_only_the_named_generation(app, identities, monkeypatch):
 
     monkeypatch.setitem(app.config, "SESSION_REDIS", SimpleNamespace(exists=stop_keys.__contains__, set=set_stop))
 
-    async def agent(question):
-        if question == "Slow question":
+    async def generate(client, model, messages, *, tools=None):
+        if messages[-1]["content"] == "Slow question":
             started.set()
             try:
                 await asyncio.Event().wait()
             finally:
                 cleaned_up.set()
-        return SimpleNamespace(answer="Completed")
+        return {"content": "Completed"}
 
-    monkeypatch.setattr(Chatbot.chatbot_module, "acall", agent)
+    monkeypatch.setattr(Chatbot, "_ollama_chat", generate)
     request_id = "a" * 32
     result = {}
 
@@ -433,16 +510,17 @@ def test_stop_cancels_only_the_named_generation(app, identities, monkeypatch):
     worker.start()
     try:
         assert started.wait(5)
-        with app.test_client() as client:
-            with client.session_transaction() as browser_session:
+        with app.test_client() as admin_client:
+            with admin_client.session_transaction() as browser_session:
                 browser_session["_user_id"] = identities["tokens"]["admin"]
-            assert client.post("/chatbot/stop", json={"request_id": request_id}).status_code == 202
-            with client.session_transaction() as browser_session:
+            assert admin_client.post("/chatbot/stop", json={"request_id": request_id}).status_code == 202
+        with app.test_client() as editor_client:
+            with editor_client.session_transaction() as browser_session:
                 browser_session["_user_id"] = identities["tokens"]["editor"]
-            assert client.post("/chatbot/stop", json={}).status_code == 400
-            assert client.post("/chatbot/stop", json={"request_id": "b" * 32}).status_code == 202
+            assert editor_client.post("/chatbot/stop", json={}).status_code == 400
+            assert editor_client.post("/chatbot/stop", json={"request_id": "b" * 32}).status_code == 202
             assert not cleaned_up.wait(0.6)
-            assert client.post("/chatbot/stop", json={"request_id": request_id}).status_code == 202
+            assert editor_client.post("/chatbot/stop", json={"request_id": request_id}).status_code == 202
         worker.join(5)
         assert cleaned_up.is_set()
         assert result["response"].status_code == 409
@@ -480,23 +558,21 @@ server.run(transport="stdio")
     assert os.environ["FLOWINTEL_API_KEY"] == "ambient-wrong-key"
 
 
-def test_real_react_dispatch_keeps_concurrent_api_identities(app, identities, transport, monkeypatch):
-    # Replace only the LLM predictions; keep the actual ReAct loop and registered tools.
-    async def next_step(**inputs):
-        trajectory = inputs["trajectory"]
-        if "tool_name_0" not in trajectory:
-            name, args = "get_docs_wrapper", {}
-        elif "tool_name_1" not in trajectory:
-            name, args = "call_api_wrapper", {"method": "GET", "path": f"/case/{identities['case']}", "body": None}
+def test_ollama_tool_dispatch_keeps_concurrent_api_identities(app, identities, transport, ollama_http):
+    def generate(request):
+        messages = json.loads(request.content)["messages"]
+        tool_outputs = [message for message in messages if message["role"] == "tool"]
+        if not tool_outputs:
+            reply = {"tool_calls": [ollama_tool_call("get_api_documentation")]}
+        elif len(tool_outputs) == 1:
+            reply = {"tool_calls": [ollama_tool_call(
+                "call_flowintel_api", method="GET", path=f"/case/{identities['case']}", body=None,
+            )]}
         else:
-            name, args = "finish", {}
-        return SimpleNamespace(next_thought="Deterministic test plan", next_tool_name=name, next_tool_args=args)
+            reply = {"content": tool_outputs[-1]["content"]}
+        return httpx.Response(200, json={"message": reply})
 
-    async def extract(**inputs):
-        return {"answer": inputs["trajectory"]}
-
-    monkeypatch.setattr(Chatbot.chatbot_module.react, "acall", next_step)
-    monkeypatch.setattr(Chatbot.chatbot_module.extract, "acall", extract)
+    ollama_http(generate)
     transport["hold_editor"] = True
     transport["hold_after"] = 1
     results, errors = {}, []

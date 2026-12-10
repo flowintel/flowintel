@@ -1585,12 +1585,9 @@ AI report requests pass credentials and case content through a private temporary
 
 ### Technical background
 
-The chatbot is a thin Flask blueprint (`app/chatbot/`) that wires three external pieces together:
+Flowintel sends chatbot requests directly to the configured Ollama server. Set `OLLAMA_MODEL` to a name shown by `ollama list`. For general questions that use Flowintel tools, select a model that supports [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling).
 
-- **Ollama** runs the actual large language model. It is a separate service, hosted by you, and Flowintel never sends prompts anywhere else. Install it from <https://ollama.com> and pull at least one model, for example `ollama pull llama3`.
-- **LiteLLM** (`litellm` Python package) provides the uniform client used to talk to Ollama. It abstracts the model-specific request format so the same code works against different back-ends.
-- **DSPy** (`dspy` Python package) defines the question/answer signature and orchestrates the call. It gives the chatbot a structured prompt rather than a free-form one.
-- **MCP** (Model Context Protocol, `mcp` package together with the `flowintel-mcp` server) lets the model call back into Flowintel's REST API to look up cases, tasks and other data on your behalf. The MCP server is started in a background thread on the first chatbot request and uses your personal API key, so the assistant only sees what you would see in the web interface.
+A request such as `Summarize case 96` fetches the case first and sends it to Ollama in a single chat request. For broader questions, Ollama can request Flowintel API lookups through its native tool calls. Each lookup uses a separate `flowintel-mcp` process with the signed-in user's Flowintel API key and follows the chatbot's API allow-list.
 
 # Installing Flowintel
 

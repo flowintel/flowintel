@@ -5,7 +5,6 @@ version = "4.0.0"
 description = "Open-source case management platform for security analysts"
 requires-python = ">=3.10,<3.14"
 dependencies = [
-    "dspy",
     "email-validator",
     "flask",
     "flask-migrate",
@@ -15,6 +14,7 @@ dependencies = [
     "flask-session",
     "Flask-wtf",
     "gunicorn",
+    "httpx",
     "jsonschema",
     "matrix-nio[e2e]",
     "misp-modules[minimal]",
