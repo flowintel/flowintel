@@ -116,7 +116,7 @@
         <app-pagination v-if="templates_list.nb_pages" :current-page="current_page" :nb-pages="templates_list.nb_pages" @page="fetch_templates" scroll="page"></app-pagination>
         <div class="d-inline-flex align-items-center gap-3 justify-self-end">
         <span v-if="templates_list && templates_list.total" class="cl-range small text-body-secondary">[[ (current_page - 1) * per_page + 1 ]]–[[ Math.min(current_page * per_page, templates_list.total) ]] of [[ templates_list.total ]] [[ templates_list.total === 1 ? 'case template' : 'case templates' ]]</span>
-        <div class="cl-view" role="group" aria-label="Display" title="Switch between the table and the cards">
+        <div class="cl-view fi-hide-phone" role="group" aria-label="Display" title="Switch between the table and the cards">
             <button type="button" :class="{ 'is-active': view === 'table' }" :aria-pressed="view === 'table'" @click="set_view('table')" title="Show as a table">
                 <i class="fa-solid fa-table-list"></i>Table
             </button>
@@ -197,7 +197,8 @@
 
                 // Table or cards: the URL wins (shared links), then the browser's last choice.
                 function read_view(v) { return v === 'cards' || v === 'table' ? v : null }
-                const view = ref(read_view(url_get('view')) || read_view(localStorage.getItem(VIEW_KEY)) || 'cards')
+                // a phone always gets the cards: a wide table does not fit
+                const view = ref(matchMedia('(max-width: 576px)').matches ? 'cards' : (read_view(url_get('view')) || read_view(localStorage.getItem(VIEW_KEY)) || 'cards'))
                 function set_view(v) {
                     view.value = v
                     localStorage.setItem(VIEW_KEY, v)

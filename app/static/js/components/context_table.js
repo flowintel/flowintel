@@ -90,7 +90,7 @@ export default {
                             tabindex="0" :aria-expanded="open_key === row[rowKey]"
                             @click="toggle(row)" @keydown.enter.prevent="toggle(row)">
                             <td class="ctx-col-toggle"><i class="fa-solid fa-angle-right"></i></td>
-                            <td v-for="col in columns" :key="col.key" :class="col.class">
+                            <td v-for="col in columns" :key="col.key" :class="col.class" :data-label="col.label">
                                 <slot :name="'cell-' + col.key" :row="row">[[ row[col.key] ]]</slot>
                             </td>
                         </tr>
