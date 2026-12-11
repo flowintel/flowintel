@@ -93,6 +93,11 @@
             </div>
         </div>
         <div class="case-header-actions" v-if="cases_info">
+            {% if config.ENABLE_CHATBOT %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ url_for('chatbot.index', case_id=case.id) }}">
+                <i class="fa-solid fa-robot me-1" aria-hidden="true"></i>Ask about this case
+            </a>
+            {% endif %}
             <action_buttons 
                 :cases_info="cases_info"
                 :status_info="status_info">

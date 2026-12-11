@@ -1577,7 +1577,7 @@ OLLAMA_KEY = ""                         # Optional bearer token
 OLLAMA_MODEL = ""                       # Default model name (optional)
 ```
 
-If `OLLAMA_URL` is not reachable, the chatbot page still loads but the model dropdown stays empty and queries fail with a clear error. Restart Flowintel after changing either configuration file.
+If `OLLAMA_URL` is unreachable, the chatbot shows a connection error and offers to retry discovery. Restart Flowintel after changing either configuration file.
 
 The chatbot API tool defaults to a reviewed allow-list of read operations on cases, tasks and templates, including searches. State-changing GET endpoints are excluded as well as ordinary write requests. Administrative API endpoints are always blocked. To explicitly permit other API operations, set `CHATBOT_ALLOW_WRITES = True` in `conf/config_module.py`; this lets the model change data with the chatting user's permissions, including when untrusted case content influences its instructions. Leave it disabled unless that behavior is intended.
 
@@ -1588,6 +1588,8 @@ AI report requests pass credentials and case content through a private temporary
 Flowintel sends chatbot requests directly to the configured Ollama server. Set `OLLAMA_MODEL` to a name shown by `ollama list`. For general questions that use Flowintel tools, select a model that supports [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling).
 
 A request such as `Summarize case 96` fetches the case first and sends it to Ollama in a single chat request. For broader questions, Ollama can request Flowintel API lookups through its native tool calls. Each lookup uses a separate `flowintel-mcp` process with the signed-in user's Flowintel API key and follows the chatbot's API allow-list.
+
+**Ask about this case** opens a conversation with the current case as its context. The chatbot shows progress during lookups, streams the generated reply, and links to retrieved records where a case, task, or notes view is available. If a reply fails, **Retry reply** uses the saved question. Flowintel keeps the full transcript and sends a bounded amount of history and tool output to Ollama.
 
 # Installing Flowintel
 

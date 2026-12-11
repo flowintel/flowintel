@@ -120,6 +120,123 @@ def ollama_tool_call(name, **arguments):
     return {"function": {"name": name, "arguments": arguments}}
 
 
+def streamed_ollama(*chunks):
+    return httpx.Response(200, content='\n'.join(json.dumps(chunk) for chunk in chunks) + '\n',
+                          headers={"Content-Type": "application/x-ndjson"})
+
+
+@pytest.fixture
+def chatbot_browser(app, identities, monkeypatch):
+    from app.chatbot.chatbot import chatbot_blueprint
+
+    if "chatbot" not in app.blueprints:
+        app.register_blueprint(chatbot_blueprint, url_prefix="/chatbot")
+    monkeypatch.setattr(app, "session_interface", SecureCookieSessionInterface())
+    monkeypatch.setitem(app.config, "SESSION_REDIS", None)
+    monkeypatch.setitem(app.config, "ENABLE_CHATBOT", True)
+    client = app.test_client()
+    with client.session_transaction() as browser_session:
+        browser_session["_user_id"] = identities["tokens"]["editor"]
+    return client
+
+
+def read_chat_events(response):
+    assert response.status_code == 200 and response.mimetype == 'application/x-ndjson'
+    return [json.loads(line) for line in response.get_data(as_text=True).splitlines()]
+
+
+def test_streamed_case_chat_persists_sources_and_replays_completed_turn(chatbot_browser, identities, transport, ollama_http):
+    case = {"id": identities["case"], "title": "Unexpected sign-in", "description": "Revoked the sessions"}
+    page = chatbot_browser.get(f"/chatbot/?case_id={case['id']}")
+    assert page.status_code == 200 and f'data-case-id="{case["id"]}"'.encode() in page.data
+    transport["case_result"] = case
+    requests = []
+
+    def generate(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert payload["stream"] is True and "tools" not in payload
+        assert "Revoked the sessions" in payload["messages"][-1]["content"]
+        return streamed_ollama({"message": {"thinking": "private reasoning"}},
+                               {"message": {"content": "Revoked "}},
+                               {"message": {"content": "the sessions."}, "done": True})
+
+    ollama_http(generate)
+    data = {"message": "Summarize this case", "case_id": case["id"], "client_message_id": "a" * 32}
+    headers = {"Accept": "application/x-ndjson"}
+    events = read_chat_events(chatbot_browser.post('/chatbot/ask', json=data, headers=headers))
+    assert [event["event"] for event in events] == ['started', 'progress', 'progress', 'delta', 'delta', 'done']
+    assert events[0]["case_id"] == case["id"]
+    assert "private reasoning" not in str(events)
+    answer = events[-1]["assistant"]
+    assert answer["content"] == "Revoked the sessions."
+    assert answer["sources"] == [{"url": f"/case/{case['id']}", "label": f"Case #{case['id']} · Unexpected sign-in"}]
+    reread = read_chat_events(chatbot_browser.post('/chatbot/ask', json=data, headers=headers))
+    assert [event["event"] for event in reread] == ['started', 'done']
+    assert reread[-1]["assistant"] == answer
+    assert len(requests) == 1 and len(transport["calls"]) == 1
+    conversations = chatbot_browser.get('/chatbot/conversations').json
+    assert conversations[0]["message_count"] == 2 and conversations[0]["case_id"] == case["id"]
+    detail = chatbot_browser.get(f"/chatbot/conversation/{conversations[0]['id']}").json
+    assert detail["messages"] == [events[0]["message"], answer]
+
+
+def test_interrupted_stream_retries_existing_turn(chatbot_browser, ollama_http):
+    attempt = 0
+
+    def generate(request):
+        nonlocal attempt
+        attempt += 1
+        if attempt == 1:
+            return streamed_ollama({"message": {"content": "Unfinished"}})
+        return streamed_ollama({"message": {"content": "Complete"}, "done": True})
+
+    ollama_http(generate)
+    data = {"message": "Hello", "client_message_id": "b" * 32}
+    headers = {"Accept": "application/x-ndjson"}
+    first = read_chat_events(chatbot_browser.post('/chatbot/ask', json=data, headers=headers))
+    assert first[-1]["code"] == 'interrupted_reply'
+    url = f"/chatbot/conversation/{first[0]['conversation_id']}"
+    assert [item["role"] for item in chatbot_browser.get(url).json["messages"]] == ['user']
+    second = read_chat_events(chatbot_browser.post('/chatbot/ask', json=data, headers=headers))
+    assert second[0]["message"]["id"] == first[0]["message"]["id"]
+    assert second[-1]["assistant"]["content"] == 'Complete'
+    assert [item["role"] for item in chatbot_browser.get(url).json["messages"]] == ['user', 'assistant']
+
+
+def test_disconnect_releases_turn_for_a_retry(chatbot_browser, ollama_http):
+    headers = {"Accept": "application/x-ndjson"}
+    data = {"message": "Hello", "client_message_id": "c" * 32}
+    first = chatbot_browser.post('/chatbot/ask', json=data, headers=headers, buffered=False)
+    started = json.loads(next(iter(first.response)))
+    first.close()
+
+    ollama_http(lambda request: streamed_ollama({"message": {"content": "Recovered"}, "done": True}))
+    retry = read_chat_events(chatbot_browser.post('/chatbot/ask', json=data, headers=headers))
+    assert retry[0]["message"]["id"] == started["message"]["id"]
+    assert retry[-1]["assistant"]["content"] == 'Recovered'
+
+
+def test_history_and_source_context_are_bounded():
+    from app.chatbot.chatbot_context import MAX_HISTORY_CHARS, MAX_HISTORY_MESSAGES, recent_messages, record_sources
+
+    history = [{"role": "user", "content": f"{i}:" + "x" * 2000} for i in range(100)]
+    recent = recent_messages(history)
+    assert len(recent) <= MAX_HISTORY_MESSAGES
+    assert sum(len(message["content"]) for message in recent) <= MAX_HISTORY_CHARS
+    assert recent[-1] == history[-1]
+    assert "truncated" in recent[0]["content"]
+    sources = {}
+    record_sources(sources, "GET", "/case/96/tasks", '[{"id":7,"case_id":96,"title":"Audit logs"}]')
+    record_sources(sources, "GET", "/case/96/all_notes", '{"notes":[{"text":"Evidence"}]}')
+    record_sources(sources, "GET", "/task/7/get_note?note_id=5", '{"case_id":96,"task_id":7,"note":"Evidence"}')
+    record_sources(sources, "GET", "/case/97", '{"error":"access denied"}')
+    assert sources == {
+        "/case/96?task=7": "Task #7 · Audit logs", "/case/96?tasks=tasks-notes": "Task notes for case #96",
+        "/case/96?task=7&task_tab_7=notes": "Notes for task #7",
+    }
+
+
 @pytest.mark.parametrize("editor_docs,admin_docs", [(False, False), (True, False), (False, True), (True, True)])
 def test_overlapping_tools_keep_their_authenticated_identity(app, identities, transport, editor_docs, admin_docs):
     transport["hold_editor"] = True
@@ -382,6 +499,7 @@ def test_ask_route_keeps_browser_identity_after_session_removal(app, identities,
 @pytest.mark.parametrize(("status", "detail", "error"), [
     (404, "model not found", "Ollama returned HTTP 404: model not found"),
     (400, "model does not support tools", "does not support tool calling"),
+    (500, "llama-server error loading model", "Ollama could not load test-model"),
 ])
 def test_generation_reports_ollama_errors(app, ollama_http, status, detail, error):
     ollama_http(lambda request: httpx.Response(status, json={"error": detail}))

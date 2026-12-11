@@ -153,7 +153,7 @@ class GetAllNotesTask(Resource):
             if not check_user_private_case(CommonModel.get_case(task.case_id), request.headers):
                 return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
             
-            return {"notes": [note.to_json() for note in task.notes]}, 200
+            return {"notes": [note.to_json() for note in task.notes], "task_id": task.id, "case_id": task.case_id}, 200
         return {"message": "Task not found"}, 404
     
 @task_ns.route('/<tid>/get_note')
@@ -169,7 +169,7 @@ class GetNoteTask(Resource):
             if "note_id" in request.args:
                 task_note = CommonModel.get_task_note(request.args.get("note_id"))
                 if task_note and task_note.task_id == task.id:
-                    return {"note": task_note.note}, 200
+                    return {"note": task_note.note, "task_id": task.id, "case_id": task.case_id}, 200
                 return {"message": "Note not found"}, 404
             return {"message": "Need to pass a note id"}, 400
         return {"message": "Task not found"}, 404

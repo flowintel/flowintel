@@ -1158,20 +1158,23 @@ class ChatConversation(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     uuid = db.Column(db.String(36), index=True, unique=True, default=lambda: str(uuid.uuid4()))
     user_id = db.Column(db.Integer, db.ForeignKey('user.id', ondelete='CASCADE'), nullable=False, index=True)
+    case_id = db.Column(db.Integer, nullable=True)
+    generation_deadline = db.Column(db.Integer, nullable=True)
     title = db.Column(db.String(200), nullable=False, default='New Conversation')
     created_at = db.Column(db.DateTime, default=lambda: datetime.datetime.now(tz=datetime.timezone.utc))
     updated_at = db.Column(db.DateTime, default=lambda: datetime.datetime.now(tz=datetime.timezone.utc))
     messages = db.relationship('ChatMessage', backref='conversation', cascade=CASCADE_DELETE_ORPHAN,
                                order_by='ChatMessage.id', lazy=True)
 
-    def to_json(self):
+    def to_json(self, message_count=None):
         return {
             "id": self.id,
             "uuid": self.uuid,
             "title": self.title,
             "created_at": self.created_at.strftime(DATETIME_FORMAT_FULL) if self.created_at else None,
             "updated_at": self.updated_at.strftime(DATETIME_FORMAT_FULL) if self.updated_at else None,
-            "message_count": len(self.messages),
+            "message_count": len(self.messages) if message_count is None else message_count,
+            "case_id": self.case_id,
         }
 
 
@@ -1183,6 +1186,9 @@ class ChatMessage(db.Model):
     role = db.Column(db.String(10), nullable=False)  # 'user' or 'assistant'
     content = db.Column(db.Text, nullable=False)
     model_name = db.Column(db.String(100), nullable=True)
+    client_message_id = db.Column(db.String(32), unique=True, index=True, nullable=True)
+    reply_to_id = db.Column(db.Integer, unique=True, index=True, nullable=True)
+    sources = db.Column(db.JSON(none_as_null=True), nullable=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.datetime.now(tz=datetime.timezone.utc))
 
     def to_json(self):
@@ -1191,6 +1197,9 @@ class ChatMessage(db.Model):
             "role": self.role,
             "content": self.content,
             "model_name": self.model_name,
+            "client_message_id": self.client_message_id,
+            "reply_to_id": self.reply_to_id,
+            "sources": self.sources or [],
             "created_at": self.created_at.strftime(DATETIME_FORMAT_FULL) if self.created_at else None,
         }
     

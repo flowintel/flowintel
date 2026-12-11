@@ -27,17 +27,18 @@
 {% block content %}
 {% call(section) page_header('Chatbot', 'fa-solid fa-robot', 'AI-powered assistant for Flowintel.') %}{% endcall %}
 
-<div class="row" style="height: calc(100vh - 180px); min-height: 400px;">
+<div class="row" id="chatbot-panel" data-case-id="{{ case_id or '' }}" style="height: calc(100vh - 180px); min-height: 400px;">
     <!-- Sidebar: conversation history -->
     <div class="col-lg-3 col-md-4 d-flex flex-column pe-0" style="height: 100%;">
         <div class="card shadow h-100">
             <div class="card-header d-flex justify-content-between align-items-center py-2">
                 <span class="fw-semibold">History</span>
-                <button class="btn btn-sm btn-primary" id="new-conv-btn" @click="newConversation" title="New conversation">
+                <button class="btn btn-sm btn-primary" id="new-conv-btn" @click="newConversation()" title="New conversation" aria-label="New conversation">
                     <i class="fas fa-plus"></i>
                 </button>
             </div>
             <div class="card-body p-0 d-flex flex-column" style="min-height: 0;">
+                <p v-if="navigationError" class="text-danger small px-2 mb-0" role="alert">[[ navigationError ]]</p>
                 <ul class="list-group list-group-flush" id="conv-list" style="overflow-y: auto; flex: 1 1 0;">
                     <li v-if="conversations.length === 0" class="list-group-item text-muted text-center small py-3">
                         No conversations yet
@@ -58,7 +59,7 @@
                                 <small>[[ c.updated_at || '' ]]</small>
                             </div>
                         </div>
-                        <button class="btn btn-sm btn-link text-danger p-0 flex-shrink-0 del-conv-btn" @click.stop="deleteConversation(c.id)" title="Delete"><i class="fas fa-trash-alt fa-xs"></i></button>
+                        <button class="btn btn-sm btn-link text-danger p-0 flex-shrink-0 del-conv-btn" @click.stop="deleteConversation(c.id)" title="Delete" aria-label="Delete conversation"><i class="fas fa-trash-alt fa-xs"></i></button>
                     </li>
                 </ul>
             </div>
@@ -69,11 +70,15 @@
     <div class="col-lg-9 col-md-8 d-flex flex-column ps-2" style="height: 100%;">
         <div class="card shadow h-100">
             <div class="card-body p-0 d-flex flex-column" style="min-height: 0;">
+                <div v-if="caseId" class="border-bottom px-3 py-2 small">
+                    <a :href="'/case/' + caseId"><i class="fa-solid fa-folder-open me-1" aria-hidden="true"></i>Case #[[ caseId ]]</a>
+                </div>
                 <!-- Chat messages area -->
                 <div id="chat-messages" class="flex-grow-1 p-3" ref="chatMessages" style="overflow-y: auto;">
                     <div v-if="messages.length === 0" class="text-center text-muted my-5" id="chat-placeholder">
                         <i class="fas fa-comments fa-3x mb-3"></i>
-                        <p>Start a conversation or load one from the history</p>
+                        <button v-if="caseId" type="button" class="btn btn-outline-primary btn-sm" @click="startCaseSummary" :disabled="sending || opening">Summarize this case</button>
+                        <p v-else>Start a conversation or load one from the history</p>
                     </div>
                     <template v-else>
                         <div v-for="(m, idx) in messages" :key="m.id ? 'saved-' + m.id : 'new-' + idx" :class="['d-flex mb-3', m.role === 'user' ? 'justify-content-end' : 'justify-content-start']">
@@ -92,16 +97,29 @@
                                         Copy Markdown
                                     </button>
                                 </div>
+                                <ul v-if="m.sources?.length" class="list-unstyled small mt-2 mb-0" aria-label="Sources">
+                                    <li v-for="source in m.sources" :key="source.url"><a :href="source.url">[[ source.label ]]</a></li>
+                                </ul>
+                                <div v-if="m.client_message_id && attemptErrors[m.client_message_id]" class="small mt-1 text-danger" role="alert">
+                                    [[ attemptErrors[m.client_message_id] ]]
+                                </div>
+                                <button v-if="m.client_message_id && retryable === m.client_message_id && !sending && !opening"
+                                        type="button" class="btn btn-sm btn-link p-0 mt-1" @click="submit(m)">Retry reply</button>
                                 <div class="text-muted mt-1 d-flex gap-2" :class="m.role === 'user' ? 'justify-content-end' : 'justify-content-start'" style="font-size: .72em;">
                                     <span v-if="m.created_at"><i class="fas fa-clock me-1"></i>[[ m.created_at ]]</span>
                                     <span v-if="m.role !== 'user' && m.model_name"><i class="fas fa-microchip me-1"></i>[[ m.model_name ]]</span>
                                 </div>
                             </div>
                         </div>
-                        <div v-if="isLoading" class="d-flex mb-3 justify-content-start" id="loading-indicator">
-                            <div class="p-3 rounded-3 bg-light text-dark"><i class="fas fa-circle-notch fa-spin me-2"></i>Thinking...</div>
-                        </div>
                     </template>
+                    <div v-if="visibleTurn" class="d-flex mb-3 justify-content-start" id="loading-indicator">
+                        <div class="p-3 rounded-3 bg-body-tertiary chat-message">
+                            <span class="small text-body-secondary" role="status">
+                                <i class="fas fa-circle-notch fa-spin me-2" aria-hidden="true"></i>[[ visibleTurn.stopping ? 'Stopping reply' : visibleTurn.progress ]]
+                            </span>
+                            <div v-if="visibleTurn.draft" class="chat-message-text mt-2" v-text="visibleTurn.draft"></div>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Input area -->
@@ -113,21 +131,28 @@
                                 <i class="fas fa-microchip me-1"></i><span id="model-label">[[ selectedModelLabel ]]</span>
                             </button>
                             <ul class="dropdown-menu dropdown-menu-end" id="model-list">
-                                <li><a class="dropdown-item" href="#" :class="{active: selectedModel === ''}" @click.prevent="selectModel('')">Default model</a></li>
+                                <li><a class="dropdown-item" href="#" :class="{active: selectedModel === ''}" @click.prevent="selectModel('')">[[ defaultModel ? 'Default · ' + defaultModel : 'Default model' ]]</a></li>
                                 <li v-if="models.length"><hr class="dropdown-divider"></li>
                                 <li v-for="m in models" :key="m"><a class="dropdown-item" href="#" :class="{active: m === selectedModel}" @click.prevent="selectModel(m)">[[ m ]]</a></li>
-                                <li v-if="models.length === 0"><span class="dropdown-item text-muted small">Loading models...</span></li>
+                                <li v-if="loadingModels"><span class="dropdown-item-text text-muted small">Loading models…</span></li>
+                                <li v-else-if="modelError"><button type="button" class="dropdown-item" @click="loadModels">Retry loading models</button></li>
+                                <li v-else-if="!models.length"><span class="dropdown-item-text text-muted small">No models available</span></li>
                             </ul>
                         </div>
                     </div>
+                    <p v-if="modelError" class="small text-danger mb-2" role="alert">[[ modelError ]]</p>
+                    <p v-else-if="selectedModelInfo.error" class="small text-warning-emphasis mb-2" role="status">[[ selectedModelInfo.error ]]</p>
+                    <p v-else-if="selectedModelInfo.supports_tools === false" class="small text-warning-emphasis mb-2">This model can summarize a specific case but lacks tool calling for broader questions.</p>
+                    <p v-else-if="selectedModelInfo.supports_tools" class="small text-body-secondary mb-2">Tool calling available</p>
+                    <p v-if="sending && !visibleTurn" class="small text-body-secondary mb-2" role="status">A reply is in progress in another conversation.</p>
                     <form id="chat-form" @submit.prevent="sendMessage" class="d-flex gap-2 align-items-end">
                         <textarea id="chat-input" ref="chatInput" v-model="newMessage" class="form-control" rows="1"
                                   placeholder="Type your message... (Ctrl+Enter to send)" autocomplete="off" maxlength="4000"
                                   style="resize: none; overflow-y: hidden;" @input="adjustTextarea" @keydown="handleKeydown"></textarea>
-                        <button type="submit" class="btn btn-primary" id="send-btn" :disabled="sending">
+                        <button type="submit" class="btn btn-primary" id="send-btn" :disabled="sending || opening" aria-label="Send message">
                             <i class="fas fa-paper-plane"></i>
                         </button>
-                        <button type="button" class="btn btn-danger" id="stop-btn" v-if="isLoading" @click="stopGeneration" title="Stop generation">
+                        <button type="button" class="btn btn-danger" id="stop-btn" v-if="visibleTurn" :disabled="visibleTurn.stopping" @click="stopGeneration" title="Stop generation" aria-label="Stop generation">
                             <i class="fas fa-stop"></i>
                         </button>
                     </form>
@@ -141,269 +166,5 @@
 {% endblock %}
 
 {% block script %}
-<script type="module">
-const { createApp, ref, onMounted, nextTick, computed } = Vue;
-import { create_message, message_list } from '/static/js/toaster.js';
-
-const markdownParser = window.markdownit?.({ html: false, breaks: true });
-
-function replyMarkdown(source) {
-    return { html: markdownParser?.render(source ?? '') ?? null, raw: false };
-}
-
-function copyWithSelection(text) {
-    const previousFocus = document.activeElement;
-    const field = document.createElement('textarea');
-    field.value = text;
-    field.readOnly = true;
-    field.className = 'position-fixed opacity-0';
-    document.body.appendChild(field);
-    try {
-        field.select();
-        if (!document.execCommand('copy')) throw new Error('Copy failed');
-    } finally {
-        field.remove();
-        previousFocus?.focus({ preventScroll: true });
-    }
-}
-
-async function copyMarkdown(text) {
-    try {
-        if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(text).catch(() => copyWithSelection(text));
-        } else {
-            copyWithSelection(text);
-        }
-    } catch {
-        await create_message('Could not copy Markdown', 'warning-subtle');
-        return;
-    }
-    await create_message('Markdown copied', 'success-subtle');
-}
-
-// Chatbot Vue app
-createApp({
-    delimiters: ['[[', ']]'],
-    setup() {
-        const conversations = ref([]);
-        const messages = ref([]);
-        const currentConvId = ref(null);
-        const models = ref([]);
-        const selectedModel = ref('');
-        const newMessage = ref('');
-        const isLoading = ref(false);
-        const sending = ref(false);
-        const editingTitleId = ref(null);
-        const editingTitleValue = ref('');
-        const csrfToken = document.getElementById('csrf_token')?.value || '';
-        let activeRequestId = null;
-        const chatMessages = ref(null);
-        const chatInput = ref(null);
-
-        const selectedModelLabel = computed(() => selectedModel.value || 'Default model');
-
-        function adjustTextarea() {
-            const el = chatInput.value;
-            if (!el) return;
-            el.style.height = 'auto';
-            el.style.height = Math.min(el.scrollHeight, 200) + 'px';
-        }
-
-        function handleKeydown(e) {
-            if (e.key === 'Enter' && e.ctrlKey) {
-                e.preventDefault();
-                sendMessage();
-            }
-        }
-
-        async function loadConversationList() {
-            try {
-                const resp = await fetch('/chatbot/conversations');
-                const convs = await resp.json();
-                conversations.value = convs || [];
-            } catch (e) { conversations.value = []; }
-        }
-
-        async function openConversation(id) {
-            try {
-                const resp = await fetch(`/chatbot/conversation/${id}`);
-                if (!resp.ok) return;
-                const data = await resp.json();
-                currentConvId.value = id;
-                messages.value = (data.messages || []).map(message => message.role === 'assistant'
-                    ? { ...message, markdown: replyMarkdown(message.content) }
-                    : message);
-                await nextTick();
-                scrollToBottom();
-                chatInput.value?.focus();
-            } catch (e) {}
-        }
-
-        function scrollToBottom() {
-            if (!chatMessages.value) return;
-            chatMessages.value.scrollTop = chatMessages.value.scrollHeight;
-        }
-
-        function newConversation() {
-            currentConvId.value = null;
-            messages.value = [];
-            nextTick(() => {
-                chatInput.value?.focus();
-            });
-        }
-
-        async function deleteConversation(id) {
-            if (!confirm('Delete this conversation?')) return;
-            try {
-                const resp = await fetch(`/chatbot/conversation/${id}`, { method: 'DELETE', headers: { 'X-CSRFToken': csrfToken } });
-                if (resp.ok) {
-                    if (currentConvId.value === id) {
-                        currentConvId.value = null;
-                        messages.value = [];
-                    }
-                    await loadConversationList();
-                }
-            } catch(e){}
-        }
-
-        function startTitleEdit(id, current) {
-            editingTitleId.value = id;
-            editingTitleValue.value = current || '';
-            nextTick(() => {
-                const el = document.querySelector('#conv-list input');
-                if (el) el.focus();
-            });
-        }
-
-        function cancelTitleEdit() {
-            editingTitleId.value = null;
-            editingTitleValue.value = '';
-        }
-
-        async function saveTitle(id) {
-            const newTitle = (editingTitleValue.value || '').trim();
-            cancelTitleEdit();
-            if (!newTitle) return;
-            try {
-                await fetch(`/chatbot/conversation/${id}/title`, {
-                    method: 'PATCH',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-                    body: JSON.stringify({ title: newTitle })
-                });
-                await loadConversationList();
-            } catch(e){}
-        }
-
-        async function loadModels() {
-            try {
-                const resp = await fetch('/chatbot/models');
-                const data = await resp.json();
-                models.value = (data.models || []);
-            } catch(e) { models.value = []; }
-        }
-
-        function selectModel(m) {
-            selectedModel.value = m || '';
-        }
-
-        function pushMessage(content, role='user', meta={}) {
-            messages.value.push(Object.assign({ content, role }, meta));
-            nextTick(scrollToBottom);
-        }
-
-        async function sendMessage() {
-            const message = (newMessage.value || '').trim();
-            if (!message || sending.value) return;
-            const requestId = Array.from(window.crypto.getRandomValues(new Uint8Array(16)),
-                byte => byte.toString(16).padStart(2, '0')).join('');
-            activeRequestId = requestId;
-            pushMessage(message, 'user', { created_at: new Date().toLocaleString() });
-            newMessage.value = '';
-            adjustTextarea();
-            sending.value = true;
-            isLoading.value = true;
-
-            try {
-                if (!currentConvId.value) {
-                    const newResp = await fetch('/chatbot/conversation/new', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-                        body: JSON.stringify({ title: message.substring(0,80) })
-                    });
-                    if (newResp.ok) {
-                        const newConv = await newResp.json();
-                        currentConvId.value = newConv.id;
-                        await loadConversationList();
-                    }
-                }
-
-                const body = { message, request_id: requestId };
-                if (currentConvId.value) body.conversation_id = currentConvId.value;
-                if (selectedModel.value) body.model = selectedModel.value;
-
-                const fetchOpts = {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-                    body: JSON.stringify(body)
-                };
-                const resp = await fetch('/chatbot/ask', fetchOpts);
-                const data = await resp.json();
-
-                if (resp.ok) {
-                    pushMessage(data.response, 'assistant', {
-                        model_name: data.model_name,
-                        created_at: new Date().toLocaleString(),
-                        markdown: replyMarkdown(data.response)
-                    });
-                    currentConvId.value = data.conversation_id;
-                    loadConversationList();
-                } else {
-                    pushMessage(data.error || 'An error occurred', 'assistant');
-                }
-            } catch (err) {
-                pushMessage('Failed to reach the server. Please try again.', 'assistant');
-            } finally {
-                sending.value = false;
-                isLoading.value = false;
-                activeRequestId = null;
-                nextTick(() => chatInput.value?.focus());
-            }
-        }
-
-        async function stopGeneration() {
-            const requestId = activeRequestId;
-            if (!requestId) return;
-            try {
-                const response = await fetch('/chatbot/stop', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrfToken },
-                    body: JSON.stringify({ request_id: requestId })
-                });
-                if (response.ok) return;
-            } catch (err) {
-                // The active request can still finish if the stop request fails.
-            }
-            if (activeRequestId === requestId) {
-                message_list.value.push({message: 'Could not stop generation. Please try again.', type: 'warning'});
-            }
-        }
-
-        onMounted(() => {
-            chatMessages.value = document.getElementById('chat-messages');
-            chatInput.value = document.getElementById('chat-input');
-            loadConversationList();
-            loadModels();
-        });
-
-        return {
-            message_list,
-            conversations, messages, currentConvId, models, selectedModel, newMessage,
-            isLoading, sending, editingTitleId, editingTitleValue,
-            selectedModelLabel, adjustTextarea, handleKeydown, newConversation,
-            openConversation, deleteConversation, startTitleEdit, saveTitle, cancelTitleEdit,
-            selectModel, sendMessage, stopGeneration, copyMarkdown
-        };
-    }
-}).mount('#main-container');
-</script>
+<script type="module" src="{{ url_for('static', filename='js/chatbot.js') }}"></script>
 {% endblock %}
