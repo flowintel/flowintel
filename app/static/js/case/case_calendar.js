@@ -326,7 +326,8 @@ export default {
 
         function build_calendar() {
             calendar = new FullCalendar.Calendar(holder.value, {
-                initialView: 'dayGridMonth',
+                // a phone gets the list: a month grid does not fit
+                initialView: matchMedia('(max-width: 576px)').matches ? 'listMonth' : 'dayGridMonth',
                 height: 'auto',
                 firstDay: 1,
                 nowIndicator: true,

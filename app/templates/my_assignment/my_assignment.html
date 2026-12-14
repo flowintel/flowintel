@@ -92,7 +92,7 @@
         <span>per page</span>
     </label>
     <app-pagination v-if="task_page" :current-page="current_page" :nb-pages="task_page.nb_pages" @page="fetch_tasks"></app-pagination>
-    <div class="cl-view" role="group" aria-label="Display" title="Switch between the table and the cards">
+    <div class="cl-view fi-hide-phone" role="group" aria-label="Display" title="Switch between the table and the cards">
         <button type="button" :class="{ 'is-active': view === 'table' }" :aria-pressed="view === 'table'" @click="set_view('table')" title="Show as a table">
             <i class="fa-solid fa-table-list"></i>Table
         </button>
@@ -153,7 +153,8 @@
                 const q = ref(url0.get('q') || '')
                 const url_pp = parseInt(url0.get('per_page'))
                 const per_page = ref([10, 25, 50, 100].includes(url_pp) ? url_pp : 25)
-                const view = ref(['table', 'cards'].includes(url0.get('view')) ? url0.get('view') : DEFAULT_VIEW)
+                // a phone always gets the cards: a wide table does not fit
+                const view = ref(matchMedia('(max-width: 576px)').matches ? 'cards' : (['table', 'cards'].includes(url0.get('view')) ? url0.get('view') : DEFAULT_VIEW))
                 const group = ref(url0.get('group') === '1')
                 // tag filters, kept in the URL as the picker writes them (?tags=a|!b&clusters=x&y),
                 // e.g. from the top bar search or a shared link

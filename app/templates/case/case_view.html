@@ -1037,7 +1037,7 @@
             </button>
         </div>
 
-        <div class="cl-view ct-view-switch" role="group" aria-label="Display">
+        <div class="fi-hide-phone cl-view ct-view-switch" role="group" aria-label="Display">
             <button type="button" :class="{ 'is-active': shown_task_view === 'cards' }" @click="set_task_view('cards')" title="Show the tasks as cards"><i class="fa-solid fa-grip"></i> Cards</button>
             <button type="button" :class="{ 'is-active': shown_task_view === 'table' }" @click="set_task_view('table')" :disabled="task_narrow" :title="task_narrow ? 'The window is too narrow for the table: widen it to use it' : 'Show the tasks as a table'"><i class="fa-solid fa-table-list"></i> Table</button>
             <button type="button" :class="{ 'is-active': task_view === 'board' }" @click="set_task_view('board')" title="Show the tasks as a board, one column per status"><i class="fa-solid fa-table-columns"></i> Board</button>
@@ -1350,7 +1350,9 @@
                     }
                     watch_width()
                 })
-                const shown_task_view = computed(() => task_view.value === 'table' && task_narrow.value ? 'cards' : task_view.value)
+                // a phone always shows cards (the table and the board do not fit); a narrow section turns the table into cards
+                const is_phone = matchMedia('(max-width: 576px)').matches
+                const shown_task_view = computed(() => is_phone ? 'cards' : task_view.value === 'table' && task_narrow.value ? 'cards' : task_view.value)
                 // Table mode: column widths (px), resizable from the header, remembered per browser
                 const TASK_COL_DEFAULTS = { status: 175, tags: 280, users: 200, deadline: 155, content: 215, modified: 140 }
                 const task_cols = ref((() => { try { return { ...TASK_COL_DEFAULTS, ...JSON.parse(localStorage.getItem('fi-case-task-cols') || '{}') } } catch (e) { return { ...TASK_COL_DEFAULTS } } })())

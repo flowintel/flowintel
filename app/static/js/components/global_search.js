@@ -319,6 +319,8 @@ export default {
     template: /* html */ `
     <div class="gs" :class="{ 'is-open': open }" role="search">
       <teleport to="body"><div v-if="open" class="gs-backdrop" aria-hidden="true" @mousedown="open = false"></div></teleport>
+      <!-- phone: this small search field shows in the top bar; it opens the search over the whole screen -->
+      <button type="button" class="gs-phone-btn" @click="focus" title="Search" aria-label="Search"><i class="fa-solid fa-magnifying-glass"></i><span>Search…</span></button>
       <div class="gs-box">
         <i class="fa-solid fa-magnifying-glass gs-icon" aria-hidden="true"></i>
         <span v-if="parsed.kind" class="gs-scope" :title="'Searching ' + kind_of(parsed.kind).label.toLowerCase() + ' only'">
@@ -334,6 +336,7 @@ export default {
         <span v-if="loading" class="gs-spin" aria-hidden="true"><i class="fa-solid fa-circle-notch fa-spin"></i></span>
         <button v-else-if="text || kind" type="button" class="gs-clear" @click="clear" title="Clear" aria-label="Clear the search"><i class="fa-solid fa-xmark"></i></button>
         <kbd v-else class="gs-kbd" :title="'Focus the search: ' + shortcut + ' or /'">[[ shortcut ]]</kbd>
+        <button type="button" class="gs-phone-close" @click="open = false; $refs.input?.blur()" title="Close the search" aria-label="Close the search">Cancel</button>
       </div>
 
       <div v-if="open" id="gs-panel" class="gs-panel" role="listbox">

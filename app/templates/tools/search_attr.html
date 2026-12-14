@@ -35,6 +35,13 @@ button#scan {
 button#scan:hover {
     background-color: #2779bd;
 }
+/* phone: value on its own line, then the two dates, then the button */
+@media (max-width: 576px) {
+    div#searchbox { flex-wrap: wrap; gap: .5rem; }
+    input#search-value { width: 100%; border-radius: 5px; }
+    input#start-date, input#end-date { flex: 1 1 40%; min-width: 0; margin-left: 0 !important; height: 2.8em; }
+    button#scan { flex: 1 0 100%; border-radius: 5px; }
+}
 </style>
 
 {{ super() }}

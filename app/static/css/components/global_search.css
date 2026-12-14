@@ -84,7 +84,23 @@
 .gs-link { padding: 0; border: 0; background: none; color: var(--fi-accent, #1f3763); font-size: .78rem; font-weight: 600; text-decoration: none; }
 .gs-link:hover { text-decoration: underline; }
 
-@media (max-width: 767.98px) { .gs { display: none; } }
+/* phone: a magnifier button in the top bar; open, the search covers the whole screen */
+.gs-phone-btn, .gs-phone-close { display: none; }
+@media (max-width: 767.98px) {
+    .gs { flex: 1 1 auto; min-width: 0; width: auto; margin: 0 8px; }
+    .gs:not(.is-open) .gs-box { display: none; }
+    .gs-phone-btn { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; padding: 0 12px;
+        border: 1px solid var(--bs-border-color); border-radius: 999px; background: var(--bs-tertiary-bg);
+        color: var(--bs-secondary-color); font-size: .88rem; text-align: left; white-space: nowrap; overflow: hidden; }
+    .gs-phone-btn i { font-size: .85rem; }
+    .gs.is-open { position: fixed; inset: 0; z-index: 1065; display: flex; flex-direction: column; margin: 0; padding: 10px 12px;
+        background: var(--bs-body-bg); }
+    .gs.is-open .gs-phone-btn, .gs.is-open .gs-kbd { display: none; }
+    .gs.is-open .gs-box { flex: none; height: 46px; }
+    .gs-phone-close { display: inline-flex; padding: 0 0 0 6px; border: 0; background: transparent; color: var(--fi-accent, #1f3763); font-weight: 600; }
+    .gs.is-open .gs-panel { position: static; flex: 1; min-height: 0; width: 100%; max-height: none; margin: 10px 0 0; border: 0; border-radius: 0; box-shadow: none; }
+    .gs-input { font-size: 16px; } /* 16px: iOS does not zoom into the field */
+}
 
 /* the page behind the open search: slightly dimmed and blurred, the top bar stays sharp */
 .gs-backdrop { position: fixed; inset: 0; z-index: 1040; background: rgba(7, 13, 71, .12);

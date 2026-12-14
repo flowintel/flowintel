@@ -515,7 +515,8 @@
                 })
 
                 calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
-                    initialView: 'dayGridMonth',
+                    // a phone gets the list: a month grid does not fit
+                    initialView: matchMedia('(max-width: 576px)').matches ? 'listMonth' : 'dayGridMonth',
                     height: 'auto',
                     // a busy day shows a few events and a "+N more" link (popover with that day's list)
                     dayMaxEvents: 4,

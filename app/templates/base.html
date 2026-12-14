@@ -60,6 +60,9 @@
             <link rel= "stylesheet" type= "text/css" href= "{{ url_for('static',filename='css/sidebar.css') }}">
             <link rel= "stylesheet" type= "text/css" href= "{{ url_for('static',filename='css/misp-icons.css') }}">
         {%endblock%}
+        {# phone and small tablet rules, after every page stylesheet #}
+        <link rel="stylesheet" type="text/css" href="{{ url_for('static',filename='css/mobile.css') }}">
+        <script src="{{ url_for('static',filename='js/mobile.js') }}" defer></script>
     </head>
 
     <body class="app-layout">

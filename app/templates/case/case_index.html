@@ -108,7 +108,7 @@
             <span>per page</span>
         </label>
         <app-pagination v-if="case_list" :current-page="current_page" :nb-pages="case_list.nb_pages" @page="fetch_sorted_cases"></app-pagination>
-        <div class="cl-view" role="group" aria-label="Display" title="Switch between the table and the cards">
+        <div class="cl-view fi-hide-phone" role="group" aria-label="Display" title="Switch between the table and the cards">
             <button type="button" :class="{ 'is-active': view === 'table' }" :aria-pressed="view === 'table'" @click="set_view('table')" title="Show as a table">
                 <i class="fa-solid fa-table-list"></i>Table
             </button>
@@ -196,7 +196,8 @@
                 // The switch on the page only changes this visit (kept in the URL).
                 const DEFAULT_VIEW = {{ default_view|tojson }}
                 const url_view = new URLSearchParams(location.search).get('view')
-                const view = ref(['table', 'cards'].includes(url_view) ? url_view : DEFAULT_VIEW)
+                // a phone always gets the cards: a wide table does not fit
+                const view = ref(matchMedia('(max-width: 576px)').matches ? 'cards' : (['table', 'cards'].includes(url_view) ? url_view : DEFAULT_VIEW))
                 function set_view(v) {
                     view.value = v
                     const u = new URL(location.href)
