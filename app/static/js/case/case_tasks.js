@@ -18,7 +18,7 @@ import { url_set, url_get, url_list, url_list_toggle } from './url_state.js'
 const { ref, computed, nextTick } = Vue
 export default {
 	delimiters: ['[[', ']]'],
-	emits: ['note-files-deleted', 'task-deleted'],
+	emits: ['note-files-deleted', 'task-deleted', 'misp_change'],
 	props: {
 		cases_info: Object,
 		status_info: Object,
@@ -685,7 +685,7 @@ export default {
 			</template>
 
 			<template v-else-if="selected_tab == 'files'">
-				<tabFile :cases_info="cases_info" :task="task"></tabFile>
+				<tabFile :cases_info="cases_info" :task="task" @misp_change="$emit('misp_change')"></tabFile>
 			</template>
 
 			<template v-else-if="selected_tab == 'external-ref'">

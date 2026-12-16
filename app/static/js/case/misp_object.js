@@ -1546,6 +1546,9 @@ export default {
                             :title="objectIdentityTitle(misp_object)">
                         <i :class="objectIconClass(misp_object.object_name, 'me-1 text-secondary fa-sm')"></i>[[ misp_object.object_name ]]
                     </button>
+                    <a v-if="misp_object.source_file" class="small" :href="misp_object.source_file.download_url" title="Download linked Flowintel file">
+                        <i class="fa-solid fa-paperclip me-1"></i>Flowintel file · [[ misp_object.source_file.name ]]
+                    </a>
                     <template v-if="misp_object.synced_instances && misp_object.synced_instances.length">
                         <span v-for="si in visibleSyncInstances(misp_object.synced_instances, syncListKey('card', misp_object.object_id))" :key="si.instance_id"
                             class="badge bg-info text-dark"
@@ -1872,6 +1875,9 @@ export default {
                     <!-- Tab pane header: badges + action buttons -->
                     <div class="d-flex align-items-center justify-content-between py-2 px-3 border-bottom">
                         <div class="d-flex align-items-center gap-2 flex-wrap">
+                            <a v-if="misp_object.source_file" class="small" :href="misp_object.source_file.download_url" title="Download linked Flowintel file">
+                                <i class="fa-solid fa-paperclip me-1"></i>Flowintel file · [[ misp_object.source_file.name ]]
+                            </a>
                             <template v-if="misp_object.synced_instances && misp_object.synced_instances.length">
                                 <span v-for="si in visibleSyncInstances(misp_object.synced_instances, syncListKey('tab', misp_object.object_id))" :key="si.instance_id"
                                       class="badge bg-info text-dark"

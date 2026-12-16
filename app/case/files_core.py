@@ -9,6 +9,8 @@ import os
 import re
 import zipfile
 import datetime
+import hashlib
+import mimetypes
 import tempfile
 from dataclasses import dataclass
 
@@ -16,7 +18,9 @@ from flask import current_app, send_file
 from werkzeug.utils import secure_filename
 
 from ..extensions import db
-from ..db_class.db import File, File_Folder, Task, Case_Timeline_Event
+from ..db_class.db import Case_Misp_Object, File, File_Folder, Task, Task_Misp_Object, Case_Timeline_Event
+from ..utils.utils import get_object
+from .CaseCore import CaseModel
 from . import common_core as CommonModel, note_image_core
 
 FILE_FOLDER = os.path.join(os.path.join(os.getcwd(), "uploads"), "files")
@@ -112,7 +116,7 @@ def _unique(name, taken):
 
 # ---------- tree ----------
 
-def tree(scope, *, include_note_usage):
+def tree(scope, *, include_note_usage, can_download_case, can_download_tasks):
     """Folders and files of the scope; for a case, plus the files of its tasks (read only)."""
     notes = note_image_core.target_note_texts(scope.case, scope.task) if include_note_usage else []
     out = {
@@ -129,6 +133,19 @@ def tree(scope, *, include_note_usage):
                 "folders": [f.to_json() for f in task_scope.folders()],
                 "files": [f.to_json() for f in task_scope.files()],
             })
+
+    can_download_scope = can_download_tasks if scope.task else can_download_case
+    downloadable_files = list(out["files"]) if can_download_scope else []
+    if can_download_tasks:
+        downloadable_files.extend(file for task in out["tasks"] for file in task["files"])
+    if downloadable_files:
+        object_ids = dict(db.session.query(Case_Misp_Object.source_file_uuid, Case_Misp_Object.id)
+                          .filter_by(case_id=scope.case.id)
+                          .filter(Case_Misp_Object.source_file_uuid.is_not(None)).all())
+        for file in downloadable_files:
+            object_id = object_ids.get(file["uuid"])
+            if object_id is not None:
+                file["misp_object_id"] = object_id
     return out
 
 
@@ -223,6 +240,98 @@ def rename_file(scope, file_id, name, user):
     db.session.commit()
     _history(scope, user, f"File '{old}' renamed to '{name}'")
     return file
+
+
+def get_file_for_misp(scope, file_id):
+    query = scope.file_query().filter(File.id == file_id, File.is_listed)
+    if db.session.get_bind().dialect.name == "sqlite":
+        # SQLite has no row locks. Serialize conversions before looking for a linked object.
+        query.update({File.uuid: File.uuid}, synchronize_session=False)
+    else:
+        query = query.with_for_update()
+    file = query.one_or_none()
+    if not file or not file.uuid:
+        raise FilesError("File not found", 404)
+    return file
+
+
+def _file_misp_payload(file):
+    try:
+        template = get_object("file")
+    except FileNotFoundError as e:
+        raise FilesError("The MISP file template is unavailable", 503) from e
+    if not template:
+        raise FilesError("The MISP file template is unavailable", 503)
+    hashes = {
+        "sha256": hashlib.sha256(),
+        "sha1": hashlib.sha1(usedforsecurity=False),
+        "md5": hashlib.md5(usedforsecurity=False),
+    }
+    size = 0
+    try:
+        with open(os.path.join(FILE_FOLDER, file.uuid), "rb") as stream:
+            while chunk := stream.read(1024 * 1024):
+                size += len(chunk)
+                for digest in hashes.values():
+                    digest.update(chunk)
+    except FileNotFoundError as e:
+        raise FilesError("The uploaded file is missing from storage", 404) from e
+    except OSError as e:
+        raise FilesError("The uploaded file could not be read", 500) from e
+
+    filename = file.name or file.uuid
+    values = {"filename": filename, "size-in-bytes": str(size)}
+    mime_type = (file.file_type or "").split(";", 1)[0].strip()
+    if "/" not in mime_type:
+        mime_type = mimetypes.guess_type(filename)[0]
+    if mime_type:
+        values["mimetype"] = mime_type
+    values.update({relation: digest.hexdigest() for relation, digest in hashes.items()})
+    attributes = []
+    for relation, value in values.items():
+        definition = template["attributes"][relation]
+        attributes.append({
+            "object_relation": relation,
+            "type": definition["misp-attribute"],
+            "value": value,
+            "disable_correlation": definition.get("disable_correlation", False),
+        })
+    return {"object-template": template, "attributes": attributes}
+
+
+def convert_file_to_misp(scope, file, user):
+    obj = Case_Misp_Object.query.filter_by(case_id=scope.case.id, source_file_uuid=file.uuid).one_or_none()
+    created = obj is None
+    if created:
+        obj = CaseModel.stage_misp_object(scope.case.id, _file_misp_payload(file), source_file_uuid=file.uuid)
+        db.session.flush()
+
+    task_link = None
+    task_link_created = False
+    if scope.task:
+        task_link = Task_Misp_Object.query.filter_by(task_id=scope.task.id, misp_object_id=obj.id).first()
+        if not task_link:
+            task_link = Task_Misp_Object(task_id=scope.task.id, misp_object_id=obj.id)
+            db.session.add(task_link)
+            scope.task.last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
+            task_link_created = True
+
+    message = "MISP object created and linked to the file" if created else "File already linked to a MISP object"
+    if task_link_created and not created:
+        message = "MISP file object linked to the task"
+    changed = created or task_link_created
+    if changed:
+        scope.case.last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
+    db.session.commit()
+    if changed:
+        CommonModel.save_history(scope.case.uuid, user, f"{message} for '{file.name}'")
+    return {
+        "message": message,
+        "toast_class": "success-subtle" if changed else "info-subtle",
+        "object_id": obj.id,
+        "changed": changed,
+        "task_link": task_link.to_json() if task_link else None,
+    }, created, changed
 
 
 def folder_content_count(scope, folder_id):

@@ -10,7 +10,7 @@ export default {
 		case_id: Number,
 		cases_info: Object,
 	},
-	emits: ['files_change', 'note_change'],
+	emits: ['files_change', 'note_change', 'misp_change'],
 	setup(props, { emit }) {
 		const can_edit = Vue.computed(() => !!(props.cases_info && (!props.cases_info.permission.read_only && props.cases_info.present_in_case || props.cases_info.permission.admin)))
 		let first = true
@@ -19,9 +19,15 @@ export default {
 			first = false
 		}
 		function on_note(loc) { if (loc && loc.notes !== undefined) emit('note_change', loc.notes) }
-		return { can_edit, on_changed, on_note }
+		function on_misp(result) {
+			if (result.changed) {
+				touchCaseLastModif(props.cases_info)
+				emit('misp_change')
+			}
+		}
+		return { can_edit, on_changed, on_note, on_misp }
 	},
 	template: `
-	<file_manager :case-id="case_id" :can-edit="can_edit" @changed="on_changed" @note_change="on_note"></file_manager>
+	<file_manager :case-id="case_id" :can-edit="can_edit" @changed="on_changed" @note_change="on_note" @misp_change="on_misp"></file_manager>
 	`
 }

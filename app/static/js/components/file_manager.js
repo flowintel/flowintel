@@ -64,7 +64,7 @@ export default {
         taskId: { type: [Number, String], default: null },
         canEdit: { type: Boolean, default: false },
     },
-    emits: ['changed', 'note_change'],
+    emits: ['changed', 'note_change', 'misp_change'],
     setup(props, { emit }) {
         const uid = 'fm' + Math.random().toString(36).slice(2, 8)
         const loading = ref(true)
@@ -390,6 +390,28 @@ export default {
             display_toast(res)
         }
 
+        async function convert_to_misp(file) {
+            if (file.converting_to_misp) return
+            file.converting_to_misp = true
+            try {
+                const res = await post('/file/' + file.id + '/misp_object', {})
+                if (res.ok) {
+                    const result = await res.clone().json()
+                    file.misp_object_id = result.object_id
+                    emit('misp_change', result)
+                }
+                display_toast(res)
+            } catch {
+                create_message('Could not convert the file to a MISP object', 'danger-subtle')
+            } finally {
+                file.converting_to_misp = false
+            }
+        }
+
+        function view_misp_object(object_id) {
+            window.dispatchEvent(new CustomEvent('navigate-to-misp-object', { detail: { object_id } }))
+        }
+
         async function import_image(file) {
             file.importing = true
             const scope = '/case/' + props.caseId + (props.taskId ? '/task/' + props.taskId : '')
@@ -577,7 +599,8 @@ export default {
             read_only_here, crumbs, tree_rows, toggle_node, tree_key, items, pager, selectable, all_selected, toggle_all, toggle_select,
             open_folder, open_tasks, open_task, task_of, modal, open_modal, submit_modal, ask_delete_folder, move_targets, sel_ids,
             can_download_own, can_download_file, can_zip_here, file_url, convertible, delete_file, delete_selection,
-            convert_to_note, isNoteRasterFile, import_image, zip_selection, zip_folder, zip_here, zip_task,
+            convert_to_note, convert_to_misp, view_misp_object,
+            isNoteRasterFile, import_image, zip_selection, zip_folder, zip_here, zip_task,
             on_pick, on_drop, drag_start, drag_over_target, drop_on, set_view, since, total_size, upload_percent,
             file_kind, human_size, max_size, location_href,
         }
@@ -718,8 +741,10 @@ export default {
                                             </template>
                                             <template v-else-if="it.type === 'file' || it.type === 'tfile'">
                                                 <a v-if="can_download_file(it.item)" class="ct-icon-btn" :href="file_url(it.item)" title="Download"><i class="fa-solid fa-download"></i></a>
+                                                <button v-if="it.item.misp_object_id" type="button" class="ct-icon-btn ct-icon-btn--success" @click="view_misp_object(it.item.misp_object_id)" title="Open linked MISP object" aria-label="Open linked MISP object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
                                                 <template v-if="!read_only_here">
                                                     <button v-if="convertible(it.item)" class="ct-icon-btn ct-icon-btn--success" @click="convert_to_note(it.item)" title="Attempt to convert TXT, CSV or JSON to a note"><i class="fa-solid fa-file-export"></i></button>
+                                                    <button v-if="!it.item.misp_object_id" type="button" class="ct-icon-btn" :disabled="it.item.converting_to_misp" @click="convert_to_misp(it.item)" title="Convert to MISP file object" aria-label="Convert to MISP file object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
                                                     <button v-if="isNoteRasterFile(it.item) && !it.item.in_note" class="ct-icon-btn ct-icon-btn--success" @click="import_image(it.item)" :disabled="it.item.importing" title="Add image to note" aria-label="Add image to note"><i class="fa-solid fa-image"></i></button>
                                                     <button class="ct-icon-btn" @click="open_modal('rename_file', { item: it.item, name: it.item.name })" title="Rename"><i class="fa-solid fa-pen"></i></button>
                                                     <button v-if="folders_mode" class="ct-icon-btn" @click="open_modal('move', { item: { file_ids: [it.item.id], folder_ids: [] } })" title="Move to…"><i class="fa-solid fa-folder-tree"></i></button>
@@ -748,6 +773,8 @@ export default {
                                 <span v-else class="fm-card-name" :title="it.item.name || it.item.title">[[ it.type === 'task' ? '#' + it.item.number + ' ' + it.item.title : it.item.name ]]</span>
                                 <small class="fm-card-meta">[[ it.type === 'file' || it.type === 'tfile' ? human_size(it.item.file_size) : it.files + ' file' + (it.files === 1 ? '' : 's') ]]</small>
                                 <small v-if="it.item.in_note" class="fm-card-meta">In note</small>
+                                <button v-if="it.item.misp_object_id" type="button" class="ct-icon-btn ct-icon-btn--success" @click.stop="view_misp_object(it.item.misp_object_id)" title="Open linked MISP object" aria-label="Open linked MISP object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
+                                <button v-else-if="it.type === 'file' && !read_only_here" type="button" class="ct-icon-btn" :disabled="it.item.converting_to_misp" @click.stop="convert_to_misp(it.item)" title="Convert to MISP file object" aria-label="Convert to MISP file object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
                                 <button v-if="it.type === 'file' && !read_only_here && isNoteRasterFile(it.item) && !it.item.in_note" class="ct-icon-btn ct-icon-btn--success" @click.stop="import_image(it.item)" :disabled="it.item.importing" title="Add image to note" aria-label="Add image to note"><i class="fa-solid fa-image"></i></button>
                             </div>
                         </template>

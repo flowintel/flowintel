@@ -1,4 +1,4 @@
-from flask import request, jsonify
+from flask import request, jsonify, url_for
 from flask_login import login_required, current_user
 
 from .case import case_blueprint, check_user_private_case
@@ -6,7 +6,7 @@ from .CaseCore import CaseModel
 from .timeline_import import import_candidates
 from . import common_core as CommonModel
 from ..connectors import connectors_core as ConnectorModel
-from ..db_class.db import Misp_Object_Instance_Uuid, Task, Task_Misp_Object, Task_Misp_Attribute, Case_Timeline_Event, User, Case_Misp_Sync_Conflict, Case_Misp_Sync_Schedule, db, DATETIME_FORMAT_FULL
+from ..db_class.db import Case_Misp_Object, File, Misp_Object_Instance_Uuid, Task, Task_Misp_Object, Task_Misp_Attribute, Case_Timeline_Event, User, Case_Misp_Sync_Conflict, Case_Misp_Sync_Schedule, db, DATETIME_FORMAT_FULL
 from ..decorators import editor_required, misp_editor_required
 from ..utils.logger import flowintel_log
 from ..utils.utils import get_object_templates, get_object_relationships
@@ -41,6 +41,27 @@ def _build_connector_admin_details(case_connector, connect_instance):
 # MISP Object #
 ###############
 
+def _case_misp_source_files(cid, user):
+    if not (user.is_admin() or CommonModel.get_present_in_case(cid, user)):
+        return {}
+
+    scope = db.and_(File.case_id == cid, File.task_id.is_(None))
+    if not user.read_only():
+        scope = db.or_(scope, File.task_id.in_(db.select(Task.id).where(Task.case_id == cid)))
+    files = (File.query.join(Case_Misp_Object, File.uuid == Case_Misp_Object.source_file_uuid)
+             .filter(Case_Misp_Object.case_id == cid, File.is_listed, scope))
+    return {
+        file.uuid: {
+            "id": file.id,
+            "name": file.name,
+            "task_id": file.task_id,
+            "download_url": (url_for("case.task.download_file", tid=file.task_id, fid=file.id) if file.task_id
+                             else url_for("case.download_case_file", cid=cid, fid=file.id)),
+        }
+        for file in files
+    }
+
+
 @case_blueprint.route("/<int:cid>/get_case_misp_object", methods=['GET'])
 @login_required
 def get_case_misp_object(cid):
@@ -52,6 +73,7 @@ def get_case_misp_object(cid):
             return {"message": "Permission denied", 'toast_class': "danger-subtle"}, 403
         
         misp_object = CaseModel.get_misp_object_by_case(cid)
+        source_files = _case_misp_source_files(cid, current_user)
         loc_object = list()
         for object in misp_object:
             loc_attr_list = list()
@@ -68,6 +90,7 @@ def get_case_misp_object(cid):
                 "object_id": object.id,
                 "object_instance_uuid": object.uuid,
                 "object_uuid": object.template_uuid,
+                "source_file": source_files.get(object.source_file_uuid),
                 "object_creation_date": object.creation_date.strftime(DATETIME_FORMAT_FULL),
                 "object_last_modif": object.last_modif.strftime(DATETIME_FORMAT_FULL),
                 "synced_instances": CaseModel.serialize_object_synced_instances(cid, object.id, current_user),

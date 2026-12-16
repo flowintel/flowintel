@@ -9,6 +9,7 @@ import json
 
 from flask import request
 from flask_login import login_required, current_user
+from sqlalchemy.exc import IntegrityError
 
 from .case import case_blueprint
 from .CaseCore import CaseModel
@@ -16,6 +17,7 @@ from .TaskCore import TaskModel
 from . import common_core as CommonModel
 from . import files_core as FilesCore
 from ..decorators import editor_required
+from ..extensions import db
 from ..utils.logger import flowintel_log
 
 
@@ -58,7 +60,8 @@ def files_tree(cid):
             not scope.task or not TaskModel.is_task_restricted(scope.task) or TaskModel.can_edit_requested_task(current_user)
         )
         return {
-            **FilesCore.tree(scope, include_note_usage=can_import),
+            **FilesCore.tree(scope, include_note_usage=can_import, can_download_case=can_download_case,
+                             can_download_tasks=can_download_tasks),
             "can_download_case": can_download_case,
             "can_download_tasks": can_download_tasks,
         }, 200
@@ -129,6 +132,32 @@ def files_rename_file(cid, fid):
         return {"message": "File renamed", "file": file.to_json(), "toast_class": "success-subtle"}, 200
     except FilesCore.FilesError as e:
         return _err(e)
+
+
+@case_blueprint.route("/<int:cid>/files/file/<int:fid>/misp_object", methods=['POST'])
+@login_required
+@editor_required
+def files_misp_object(cid, fid):
+    try:
+        data = request.get_json(silent=True) if request.is_json else {}
+        if not isinstance(data, dict):
+            raise FilesCore.FilesError("Expected a JSON object")
+        scope = _scope_for(cid, write=True)
+        file = FilesCore.get_file_for_misp(scope, fid)
+        result, created, changed = FilesCore.convert_file_to_misp(scope, file, current_user)
+        status = 201 if created else 200
+        if changed:
+            flowintel_log("audit", status, result["message"], User=current_user.email, CaseId=cid,
+                          TaskId=scope.task.id if scope.task else None, FileId=fid, ObjectId=result["object_id"])
+            sync_result = CaseModel.trigger_misp_send_on_change(cid, current_user)
+            result = CaseModel.with_misp_automation_message(result, sync_result)
+        return result, status
+    except FilesCore.FilesError as e:
+        db.session.rollback()
+        return _err(e)
+    except IntegrityError:
+        db.session.rollback()
+        return _err(FilesCore.FilesError("The file changed. Refresh and try again.", 409))
 
 
 @case_blueprint.route("/<cid>/files/move", methods=['POST'])

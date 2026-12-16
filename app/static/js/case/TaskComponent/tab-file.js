@@ -9,7 +9,8 @@ export default {
 		cases_info: Object,
 		task: Object
 	},
-	setup(props) {
+	emits: ['misp_change'],
+	setup(props, { emit }) {
 		const can_edit = Vue.computed(() => !!(props.task.can_edit && props.cases_info.present_in_case || props.cases_info.permission.admin))
 		let first = true
 		function on_changed(files) {
@@ -24,10 +25,19 @@ export default {
 				props.task.nb_notes = (props.task.nb_notes || 0) + 1
 			}
 		}
-		return { can_edit, on_changed, on_note }
+		function on_misp(result) {
+			const links = props.task.misp_object_links || []
+			const newLink = result.task_link && !links.some(link => link.id === result.task_link.id)
+			if (newLink) props.task.misp_object_links = [...links, result.task_link]
+			if (result.changed) {
+				touchTaskAndCaseLastModif(newLink ? props.task : null, props.cases_info)
+				emit('misp_change')
+			}
+		}
+		return { can_edit, on_changed, on_note, on_misp }
 	},
 	template: `
 	<file_manager :case-id="task.case_id" :task-id="task.id" :can-edit="can_edit"
-				  @changed="on_changed" @note_change="on_note"></file_manager>
+				  @changed="on_changed" @note_change="on_note" @misp_change="on_misp"></file_manager>
 	`
 }

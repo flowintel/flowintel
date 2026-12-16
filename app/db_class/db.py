@@ -1802,6 +1802,7 @@ class Case_Misp_Object(db.Model):
     id = db.Column(db.Integer, primary_key=True, autoincrement=True)
     case_id = db.Column(db.Integer, index=True)
     uuid = db.Column(db.String(36), index=True, default=lambda: str(uuid.uuid4()))
+    source_file_uuid = db.Column(db.String(36), index=True, unique=True)
     template_uuid = db.Column(db.String(36), index=True)
     name = db.Column(db.String(64))
     creation_date = db.Column(db.DateTime, index=True, default=lambda: datetime.datetime.now(tz=datetime.timezone.utc))

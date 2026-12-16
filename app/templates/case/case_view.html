@@ -963,6 +963,7 @@
                     :case_id="cases_info.case.id"
                     :cases_info="cases_info"
                     @files_change="(msg) => fetch_case_files()"
+                    @misp_change="fetch_case_misp_objects"
                     @note_change="on_connector_note_change">
                 </casefiles>
             </div>
@@ -1135,7 +1136,8 @@
                                     :task_modules="task_modules" :can_drag_reorder="false"
                                     :key_loop="board_task.case_order_id > 0 ? board_task.case_order_id - 1 : undefined"
                                     @note-files-deleted="remove_deleted_note_files"
-                                    @task-deleted="on_board_task_deleted"></case_tasks>
+                                    @task-deleted="on_board_task_deleted"
+                                    @misp_change="fetch_case_misp_objects"></case_tasks>
                     </div>
                 </div>
             </template>
@@ -1165,6 +1167,7 @@
                                         :task_modules="task_modules"
                                         :view="shown_task_view"
                                         @note-files-deleted="remove_deleted_note_files"
+                                        @misp_change="fetch_case_misp_objects"
                                         @task-deleted="on_task_deleted">
                             </case_tasks>
                         </div>

@@ -2330,17 +2330,8 @@ class CaseCore(CommonAbstract, FilteringAbstract):
     def create_misp_object(self, cid, request_json, current_user):
         """Create a new misp object"""
         valid_task_ids = self.get_misp_link_task_ids(cid, request_json.get('task_ids', []), current_user)
-        case_misp_object = Case_Misp_Object(
-            case_id=cid,
-            template_uuid=request_json["object-template"]["uuid"],
-            name=request_json["object-template"]["name"],
-            creation_date = datetime.datetime.now(tz=datetime.timezone.utc),
-            last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
-        )
-        db.session.add(case_misp_object)
+        case_misp_object = self.stage_misp_object(cid, request_json)
         db.session.commit()
-
-        self.add_attributes_object(cid, case_misp_object.id, request_json)
 
         # If task ids were provided on creation, link them to the new object
         try:
@@ -2358,6 +2349,19 @@ class CaseCore(CommonAbstract, FilteringAbstract):
         CommonModel.save_history(case.uuid, current_user, f"New MISP-Object created")
         CommonModel.update_last_modif(cid)
         return case_misp_object
+
+    def stage_misp_object(self, cid, request_json, *, source_file_uuid=None):
+        """Add an object and its attributes to the caller's transaction."""
+        template = request_json["object-template"]
+        misp_object = Case_Misp_Object(
+            case_id=cid,
+            template_uuid=template["uuid"],
+            name=template["name"],
+            source_file_uuid=source_file_uuid,
+        )
+        db.session.add(misp_object)
+        self._add_misp_object_attributes(misp_object, request_json["attributes"])
+        return misp_object
 
     def get_misp_object_by_case(self, cid):
         return Case_Misp_Object.query.filter_by(case_id=cid).all()
@@ -2742,55 +2746,39 @@ class CaseCore(CommonAbstract, FilteringAbstract):
 
     def add_attributes_object(self, cid, oid, request_json, current_user=None):
         misp_object = self.get_misp_object(oid)
-        if int(cid) == misp_object.case_id:
-            for attribute in request_json["attributes"]:
-                first_seen = None
-                last_seen = None
-                ids_flag = False
-                disable_correlation = False
-                if "first_seen" in attribute and attribute["first_seen"]:
-                    val = attribute["first_seen"]
-                    if isinstance(val, datetime.datetime):
-                        first_seen = val
-                    else:
-                        first_seen = self.parse_date(val)
-                if "last_seen" in attribute and attribute["last_seen"]:
-                    val = attribute["last_seen"]
-                    if isinstance(val, datetime.datetime):
-                        last_seen = val
-                    else:
-                        last_seen = self.parse_date(val)
+        if not misp_object or int(cid) != misp_object.case_id:
+            return False
 
-                if "ids_flag" in attribute and attribute["ids_flag"] and (attribute["ids_flag"] == 'true' or attribute["ids_flag"] is True):
-                    ids_flag = True
+        self._add_misp_object_attributes(misp_object, request_json["attributes"])
+        misp_object.last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
+        CommonModel.update_last_modif(cid)
+        if current_user:
+            case = CommonModel.get_case(cid)
+            CommonModel.save_history(case.uuid, current_user, f"Attributes added to MISP object {oid}")
+        return True
 
-                if "disable_correlation" in attribute and attribute["disable_correlation"] and (attribute["disable_correlation"] == 'true' or attribute["disable_correlation"] is True):
-                    disable_correlation = True
+    def _add_misp_object_attributes(self, misp_object, attributes):
+        for attribute in attributes:
+            first_seen = attribute.get("first_seen") or None
+            last_seen = attribute.get("last_seen") or None
+            if first_seen is not None and not isinstance(first_seen, datetime.datetime):
+                first_seen = self.parse_date(first_seen)
+            if last_seen is not None and not isinstance(last_seen, datetime.datetime):
+                last_seen = self.parse_date(last_seen)
 
-                attr = Misp_Attribute(
-                    case_misp_object_id=misp_object.id,
-                    value=attribute["value"],
-                    type=attribute["type"],
-                    object_relation=attribute["object_relation"],
-                    first_seen=first_seen,
-                    last_seen=last_seen,
-                    comment=attribute.get("comment", ""),
-                    ids_flag=ids_flag,
-                    disable_correlation=disable_correlation,
-                    creation_date = datetime.datetime.now(tz=datetime.timezone.utc),
-                    last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
-                )
-                db.session.add(attr)
-                db.session.commit()
-            
-            misp_object.last_modif = datetime.datetime.now(tz=datetime.timezone.utc)
-            db.session.commit()
-            CommonModel.update_last_modif(cid)
-            if current_user:
-                case = CommonModel.get_case(cid)
-                CommonModel.save_history(case.uuid, current_user, f"Attributes added to MISP object {oid}")
-            return True
-        return False
+            ids_flag = attribute.get("ids_flag")
+            disable_correlation = attribute.get("disable_correlation")
+            db.session.add(Misp_Attribute(
+                Case_Misp_Object=misp_object,
+                value=attribute["value"],
+                type=attribute["type"],
+                object_relation=attribute["object_relation"],
+                first_seen=first_seen,
+                last_seen=last_seen,
+                comment=attribute.get("comment", ""),
+                ids_flag=ids_flag is True or ids_flag == 'true',
+                disable_correlation=disable_correlation is True or disable_correlation == 'true',
+            ))
 
     def edit_attr(self, case_id, object_id, attr_id, request_json, current_user=None):
         misp_object = self.get_misp_object(object_id)
