@@ -126,6 +126,7 @@ a.fm-card-name:hover { color: var(--bs-primary); text-decoration: underline; }
 .fm-name-cell { display: flex; flex-direction: column; min-width: 0; }
 .fm-in { display: inline-flex; align-items: center; gap: 4px; color: var(--bs-secondary-color); font-size: .74rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fm-in i { color: #e0a526; font-size: .85em; }
+.fm-email-text { white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; }
 
 /* tree = VS Code explorer: folders and their files one under the other, everything draggable */
 .fm-node--file { font-size: .82rem; color: var(--bs-body-color); }

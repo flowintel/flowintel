@@ -36,6 +36,8 @@ All components run on the same host in a typical installation, which keeps the d
 
 Flowintel runs on Ubuntu Linux 22.04 LTS and 24.04 LTS. Other Debian-based distributions may work but are not officially tested.
 
+Email previews require Linux and `libseccomp2`. The installer and Docker image include `libseccomp2`. Flowintel rejects preview requests if it cannot start the sandbox. Gunicorn workers that share the same upload directory can run one preview at a time. Overlapping requests get HTTP 429.
+
 ### Architecture
 
 The diagram below shows how the components fit together. A user's browser talks to NGINX over HTTPS. NGINX serves the static files itself and passes everything else to Gunicorn, which dispatches the request to one of the Flowintel worker processes. The worker reads from and writes to PostgreSQL for persistent data, and to Valkey for the user's session. When an analyst asks for enrichment on an observable, the worker calls the MISP modules service and stores the result back in the case. The notifications service runs alongside the application and pushes updates to the browser as cases evolve.

@@ -19,9 +19,9 @@ from werkzeug.utils import secure_filename
 
 from ..extensions import db
 from ..db_class.db import Case_Misp_Object, File, File_Folder, Task, Task_Misp_Object, Case_Timeline_Event
-from ..utils.utils import get_object
+from ..utils.utils import get_object, isUUID
 from .CaseCore import CaseModel
-from . import common_core as CommonModel, note_image_core
+from . import common_core as CommonModel, email_preview_runner, note_image_core
 
 FILE_FOLDER = os.path.join(os.path.join(os.getcwd(), "uploads"), "files")
 NAME_MAX = 255
@@ -240,6 +240,20 @@ def rename_file(scope, file_id, name, user):
     db.session.commit()
     _history(scope, user, f"File '{old}' renamed to '{name}'")
     return file
+
+
+def preview_email(scope, file_id):
+    file = scope.file_query().filter(File.id == file_id, File.is_listed).one_or_none()
+    if not file or not isUUID(file.uuid):
+        raise FilesError("File not found", 404)
+    media_type = (file.file_type or '').partition(';')[0].strip().lower()
+    if not ((file.name or '').lower().endswith('.eml') or media_type in ('message/rfc822', 'eml')):
+        raise FilesError("Email preview is available for EML files", 415)
+
+    try:
+        return email_preview_runner.preview_file(os.path.join(FILE_FOLDER, file.uuid))
+    except email_preview_runner.PreviewError as e:
+        raise FilesError(str(e), e.status) from None
 
 
 def get_file_for_misp(scope, file_id):

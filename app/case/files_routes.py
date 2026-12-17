@@ -7,7 +7,7 @@ Rejected…) can only be changed by Admin, Case Admin or Queue Admin, as everywh
 """
 import json
 
-from flask import request
+from flask import jsonify, request
 from flask_login import login_required, current_user
 from sqlalchemy.exc import IntegrityError
 
@@ -27,7 +27,8 @@ def _err(e):
 
 def _task_id():
     if request.is_json:
-        tid = (request.get_json(silent=True) or {}).get("task_id")
+        data = request.get_json(silent=True)
+        tid = data.get("task_id") if isinstance(data, dict) else None
         if tid not in (None, ""):
             return tid
     return request.args.get("task_id") or request.form.get("task_id")
@@ -158,6 +159,26 @@ def files_misp_object(cid, fid):
     except IntegrityError:
         db.session.rollback()
         return _err(FilesCore.FilesError("The file changed. Refresh and try again.", 409))
+
+
+@case_blueprint.route("/<int:cid>/files/file/<int:fid>/email_preview", methods=['GET'])
+@login_required
+def files_email_preview(cid, fid):
+    try:
+        scope = _scope_for(cid, write=False)
+        if scope.task and current_user.read_only():
+            raise FilesCore.FilesError("Permission denied", 403)
+        preview = FilesCore.preview_email(scope, fid)
+    except FilesCore.FilesError as e:
+        return _err(e)
+
+    flowintel_log("audit", 200, "Email file previewed", User=current_user.email, CaseId=cid,
+                  TaskId=scope.task.id if scope.task else None, FileId=fid)
+    response = jsonify(preview)
+    response.headers['Cache-Control'] = 'private, no-store'
+    response.headers['Content-Security-Policy'] = "sandbox; default-src 'none'"
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    return response
 
 
 @case_blueprint.route("/<cid>/files/move", methods=['POST'])

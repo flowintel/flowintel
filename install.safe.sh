@@ -75,12 +75,12 @@ fi
 if [ "$PKG_MGR" = "apt" ]; then
   info "Updating apt cache and installing system packages..."
   sudo apt-get update -y
-  sudo apt-get install -y python3-venv git screen libolm-dev librsvg2-bin wget valkey texlive texlive-xetex texlive-fonts-extra
+  sudo apt-get install -y python3-venv git screen libolm-dev librsvg2-bin wget valkey libseccomp2 texlive texlive-xetex texlive-fonts-extra
 elif [ "$PKG_MGR" = "dnf" ]; then
   info "Installing system packages via dnf..."
   sudo dnf install -y epel-release || warn "epel-release may already be installed"
   sudo crb enable || warn "crb may already be enabled"
-  sudo dnf --refresh -y install pandoc python3 git screen libolm librsvg2 wget valkey || warn "dnf install reported warnings"
+  sudo dnf --refresh -y install pandoc python3 git screen libolm librsvg2 wget valkey libseccomp || warn "dnf install reported warnings"
 fi
 
 # pandoc

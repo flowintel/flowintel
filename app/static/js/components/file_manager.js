@@ -353,9 +353,37 @@ export default {
             return q ? out.filter(o => (o.path || o.label).toLowerCase().includes(q)) : out
         })
 
-        // ---------- files: download / delete / convert ----------
+        // ---------- files: download / preview / delete / convert ----------
         const can_download_file = (f) => f.task_id ? data.can_download_tasks : data.can_download_case
         const file_url = (f) => f.task_id ? '/case/task/' + f.task_id + '/download_file/' + f.id : '/case/' + props.caseId + '/download_case_file/' + f.id
+        const can_preview_email = (file) => can_download_file(file) && (
+            /\.eml$/i.test(file.name) || ['message/rfc822', 'eml'].includes((file.file_type || '').split(';', 1)[0].trim().toLowerCase())
+        )
+        const email_preview = ref(null)
+
+        async function open_email_preview(file) {
+            const state = reactive({ loading: true, data: null, error: '' })
+            email_preview.value = state
+            open_modal('email_preview', { item: file })
+            const task_query = file.task_id ? '?task_id=' + file.task_id : ''
+            try {
+                const res = await fetch(base.value + '/file/' + file.id + '/email_preview' + task_query)
+                const result = await res.json()
+                if (res.ok) state.data = result
+                else state.error = result.message || 'Could not load the email preview.'
+            } catch {
+                state.error = 'Could not load the email preview.'
+            } finally {
+                state.loading = false
+            }
+        }
+
+        onMounted(() => {
+            document.getElementById(uid + '-modal').addEventListener('hidden.bs.modal', () => {
+                email_preview.value = null
+            })
+        })
+
         const convertible = (f) => /\.(txt|csv|json)$/i.test(f.name)
         async function delete_file(f, ask = true) {
             if (ask) {
@@ -599,6 +627,7 @@ export default {
             read_only_here, crumbs, tree_rows, toggle_node, tree_key, items, pager, selectable, all_selected, toggle_all, toggle_select,
             open_folder, open_tasks, open_task, task_of, modal, open_modal, submit_modal, ask_delete_folder, move_targets, sel_ids,
             can_download_own, can_download_file, can_zip_here, file_url, convertible, delete_file, delete_selection,
+            can_preview_email, email_preview, open_email_preview,
             convert_to_note, convert_to_misp, view_misp_object,
             isNoteRasterFile, import_image, zip_selection, zip_folder, zip_here, zip_task,
             on_pick, on_drop, drag_start, drag_over_target, drop_on, set_view, since, total_size, upload_percent,
@@ -740,6 +769,7 @@ export default {
                                                 <button v-if="data.can_download_tasks" class="ct-icon-btn" @click="zip_task(it.item)" :disabled="!it.files" title="Download the task files as a zip"><i class="fa-solid fa-file-zipper"></i></button>
                                             </template>
                                             <template v-else-if="it.type === 'file' || it.type === 'tfile'">
+                                                <button v-if="can_preview_email(it.item)" type="button" class="ct-icon-btn" @click="open_email_preview(it.item)" title="Preview email" aria-label="Preview email"><i class="fa-solid fa-eye"></i></button>
                                                 <a v-if="can_download_file(it.item)" class="ct-icon-btn" :href="file_url(it.item)" title="Download"><i class="fa-solid fa-download"></i></a>
                                                 <button v-if="it.item.misp_object_id" type="button" class="ct-icon-btn ct-icon-btn--success" @click="view_misp_object(it.item.misp_object_id)" title="Open linked MISP object" aria-label="Open linked MISP object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
                                                 <template v-if="!read_only_here">
@@ -773,6 +803,7 @@ export default {
                                 <span v-else class="fm-card-name" :title="it.item.name || it.item.title">[[ it.type === 'task' ? '#' + it.item.number + ' ' + it.item.title : it.item.name ]]</span>
                                 <small class="fm-card-meta">[[ it.type === 'file' || it.type === 'tfile' ? human_size(it.item.file_size) : it.files + ' file' + (it.files === 1 ? '' : 's') ]]</small>
                                 <small v-if="it.item.in_note" class="fm-card-meta">In note</small>
+                                <button v-if="(it.type === 'file' || it.type === 'tfile') && can_preview_email(it.item)" type="button" class="ct-icon-btn" @click.stop="open_email_preview(it.item)" title="Preview email" aria-label="Preview email"><i class="fa-solid fa-eye"></i></button>
                                 <button v-if="it.item.misp_object_id" type="button" class="ct-icon-btn ct-icon-btn--success" @click.stop="view_misp_object(it.item.misp_object_id)" title="Open linked MISP object" aria-label="Open linked MISP object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
                                 <button v-else-if="it.type === 'file' && !read_only_here" type="button" class="ct-icon-btn" :disabled="it.item.converting_to_misp" @click.stop="convert_to_misp(it.item)" title="Convert to MISP file object" aria-label="Convert to MISP file object"><i class="misp-icon misp-icon-object misp-simple"></i></button>
                                 <button v-if="it.type === 'file' && !read_only_here && isNoteRasterFile(it.item) && !it.item.in_note" class="ct-icon-btn ct-icon-btn--success" @click.stop="import_image(it.item)" :disabled="it.item.importing" title="Add image to note" aria-label="Add image to note"><i class="fa-solid fa-image"></i></button>
@@ -843,16 +874,16 @@ export default {
             </div>
         </div>
         <!-- one modal for every action (fi-modal) -->
-        <div class="modal fade fi-modal" :id="uid + '-modal'" tabindex="-1" aria-hidden="true">
-            <div :class="['modal-dialog', modal.kind === 'move' ? 'modal-lg modal-dialog-scrollable' : '']">
+        <div class="modal fade fi-modal" :id="uid + '-modal'" :aria-labelledby="uid + '-modal-title'" tabindex="-1" aria-hidden="true">
+            <div :class="['modal-dialog', ['move', 'email_preview'].includes(modal.kind) ? 'modal-lg modal-dialog-scrollable' : '']">
                 <div class="modal-content">
                     <div class="modal-header">
                         <span :class="['fi-modal-icon', { 'fi-modal-icon--danger': modal.kind === 'delete_folder' }]">
-                            <i :class="{ new: 'fa-solid fa-folder-plus', rename_folder: 'fa-solid fa-pen', rename_file: 'fa-solid fa-pen', move: 'fa-solid fa-folder-tree', delete_folder: 'fa-solid fa-trash' }[modal.kind]"></i>
+                            <i :class="{ new: 'fa-solid fa-folder-plus', rename_folder: 'fa-solid fa-pen', rename_file: 'fa-solid fa-pen', move: 'fa-solid fa-folder-tree', delete_folder: 'fa-solid fa-trash', email_preview: 'fa-solid fa-envelope' }[modal.kind]"></i>
                         </span>
                         <div class="fi-modal-heading">
-                            <h1 class="modal-title">[[ { new: 'New folder', rename_folder: 'Rename the folder', rename_file: 'Rename the file', move: 'Move to…', delete_folder: 'Delete “' + (modal.item && modal.item.name) + '”?' }[modal.kind] ]]</h1>
-                            <div class="fi-modal-sub">[[ { new: 'Created in ' + crumbs[crumbs.length - 1].label, rename_folder: 'The files inside do not change', rename_file: 'Only the displayed and downloaded name changes', move: 'Pick the folder where the selection goes', delete_folder: 'Choose what happens to what is inside' }[modal.kind] ]]</div>
+                            <h1 class="modal-title" :id="uid + '-modal-title'">[[ { new: 'New folder', rename_folder: 'Rename the folder', rename_file: 'Rename the file', move: 'Move to…', delete_folder: 'Delete “' + (modal.item && modal.item.name) + '”?', email_preview: 'Email preview' }[modal.kind] ]]</h1>
+                            <div class="fi-modal-sub">[[ { new: 'Created in ' + crumbs[crumbs.length - 1].label, rename_folder: 'The files inside do not change', rename_file: 'Only the displayed and downloaded name changes', move: 'Pick the folder where the selection goes', delete_folder: 'Choose what happens to what is inside', email_preview: modal.item?.name }[modal.kind] ]]</div>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
@@ -877,6 +908,21 @@ export default {
                                 </button>
                             </div>
                         </template>
+                        <template v-else-if="modal.kind === 'email_preview' && email_preview">
+                            <p v-if="email_preview.loading" class="text-body-secondary mb-0" role="status">Loading email preview…</p>
+                            <p v-else-if="email_preview.error" class="text-danger mb-0" role="alert">[[ email_preview.error ]]</p>
+                            <template v-else-if="email_preview.data">
+                                <dl v-if="email_preview.data.headers.length" class="row small mb-3">
+                                    <template v-for="(header, i) in email_preview.data.headers" :key="i">
+                                        <dt class="col-sm-3">[[ header.name ]]</dt>
+                                        <dd class="col-sm-9 fm-email-text">[[ header.value ]]</dd>
+                                    </template>
+                                </dl>
+                                <pre v-if="email_preview.data.body" class="fm-email-text bg-body-tertiary border rounded p-3 mb-0">[[ email_preview.data.body ]]</pre>
+                                <p v-else class="text-body-secondary mb-0">No email body text is available.</p>
+                                <p v-if="email_preview.data.truncated" class="small text-body-secondary mt-2 mb-0">This preview shows part of the message.</p>
+                            </template>
+                        </template>
                         <template v-else-if="modal.kind === 'delete_folder'">
                             <p v-if="modal.counts" class="mb-3">It holds <b>[[ modal.counts.files ]] file<span v-if="modal.counts.files !== 1">s</span></b><template v-if="modal.counts.folders"> in <b>[[ modal.counts.folders + 1 ]] folders</b></template> ([[ human_size(modal.counts.size) ]]).</p>
                             <div class="ct-sort-grid fm-del-grid">
@@ -889,10 +935,11 @@ export default {
                         </template>
                     </div>
                     <div class="modal-footer">
-                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <a v-if="modal.kind === 'email_preview'" class="btn btn-outline-primary me-auto" :href="file_url(modal.item)">Download original</a>
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">[[ modal.kind === 'email_preview' ? 'Close' : 'Cancel' ]]</button>
                         <button v-if="modal.kind === 'delete_folder'" class="btn btn-danger" @click="submit_modal()"><i class="fa-solid fa-trash me-1"></i> [[ modal.mode === 'all' ? 'Delete everything' : 'Delete the folder' ]]</button>
                         <button v-else-if="modal.kind === 'move'" class="btn btn-primary" :disabled="modal.target === undefined" @click="submit_modal()"><i class="fa-solid fa-folder-tree me-1"></i> Move here</button>
-                        <button v-else class="btn btn-primary" :disabled="!modal.name.trim()" @click="submit_modal()"><i :class="modal.kind === 'new' ? 'fa-solid fa-plus me-1' : 'fa-solid fa-floppy-disk me-1'"></i> [[ modal.kind === 'new' ? 'Create' : 'Save' ]]</button>
+                        <button v-else-if="modal.kind !== 'email_preview'" class="btn btn-primary" :disabled="!modal.name.trim()" @click="submit_modal()"><i :class="modal.kind === 'new' ? 'fa-solid fa-plus me-1' : 'fa-solid fa-floppy-disk me-1'"></i> [[ modal.kind === 'new' ? 'Create' : 'Save' ]]</button>
                     </div>
                 </div>
             </div>

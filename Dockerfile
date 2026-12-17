@@ -146,6 +146,8 @@ RUN set -eux \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         python3 \
+        # Isolate parsing of untrusted email previews
+        libseccomp2 \
         # Essential to send signed emails
         gnupg \
         #
