@@ -502,6 +502,10 @@ function launch_docker {
     export FLOWINTEL_APP_ENV="${FLOWINTEL_APP_ENV:-production}"
     export HISTORY_DIR=$history_dir/history
 
+    # also clears stale sessions after a crash/restart
+    killscript
+    # let 6666 be released (in the absence of ss or curl to check the release actively)
+    sleep 5
     # Start screen sessions with logs
     screen -L -Logfile logs/fcm.log -dmS "fcm" bash -c "python3 startNotif.py"
     screen -L -Logfile logs/misp_sync.log -dmS "misp_sync" bash -c "python3 startMispSync.py"
@@ -540,6 +544,9 @@ function init_db_docker {
     # don't import test data for prod 
     #echo "Create default test cases"
     #python3 app.py -td
+
+    # stop the misp-modules screen started above
+    killscript
 }
 
 # The admin API key is handed to the helper through the environment, never on its
