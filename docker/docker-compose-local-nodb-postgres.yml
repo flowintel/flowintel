@@ -28,7 +28,7 @@ services:
     #   - valkey_password
     #
     volumes:
-      - valkey-data:/data:rw
+      - flowintel-valkey-data:/data:rw
     # Choose according to needs in Production - See above
     # command:
     #   - sh
@@ -168,7 +168,7 @@ volumes:
   flowintel-data:
   flowintel-data-uploads:
   flowintel-history:
-  valkey-data:
+  flowintel-valkey-data:
 
 networks:
   net:
