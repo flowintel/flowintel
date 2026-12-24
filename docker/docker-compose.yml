@@ -12,7 +12,7 @@ services:
       - "127.0.0.1:${DB_PORT:-5432}:${DB_PORT:-5432}"
       - "[::1]:${DB_PORT:-5432}:${DB_PORT:-5432}"
     volumes:
-      - db:/var/lib/postgresql/data:rw
+      - flowintel-db:/var/lib/postgresql/data:rw
     environment:
       # If the .env is used to load secrets (only) in prod from file, this variables can be replaced
       # by a /run/secret file using classical Docker mechanism
@@ -55,7 +55,7 @@ services:
     #   - valkey_password
     #
     volumes:
-      - valkey-data:/data:rw
+      - flowintel-valkey-data:/data:rw
     # Choose according to needs in Production - See above
     # command:
     #   - sh
@@ -191,12 +191,12 @@ services:
     restart: unless-stopped
 
 volumes:
-  db:
+  flowintel-db:
   flowintel-logs:
   flowintel-data:
   flowintel-data-uploads:
   flowintel-history:
-  valkey-data:
+  flowintel-valkey-data:
 
 networks:
   net:

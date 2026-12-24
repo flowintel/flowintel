@@ -517,9 +517,12 @@ nuke_volume:
 	echo "💣 DO NOT RUN IN PRODUCTION !!! Press Enter to continue or Ctrl+C to exit"
 	echo "💣 DO NOT RUN IN DEV IF YOU NEED TO KEEP YOUR DEV DATABASE DATA !!! Press Enter to continue or Ctrl+C to exit"
 	read wait_for_me
-	docker volume rm flowintel_db -f
-	docker volume rm flowintel_flowintel-data -f
-	docker volume rm flowintel_valkey-data -f
+	docker volume rm docker_flowintel_db -f
+	docker volume rm docker_flowintel-data -f
+	docker volume rm docker_flowintel-data-uploads -f
+	docker volume rm docker_flowintel-history -f
+	docker volume rm docker_flowintel-logs -f
+	docker volume rm docker_flowintel_valkey-data -f
 
 reinit_submodules:
 	git submodule sync
